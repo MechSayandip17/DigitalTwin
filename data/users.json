@@ -2,7 +2,7 @@
   {
     "id": "usr-admin-01",
     "email": "sayandipmallickclassf@gmail.com",
-    "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "password": "scrypt$bcdcdf162332a3eb2fe839fa179cbdb7$d0b793dadbf406091129b5b31c56d6dfe7a8ec900afabfec819bd73689be76c30feb7a9e59cdc294d5ec7f52d611d603452be91dfb724cd4a357a8e838bb4e0b",
     "name": "Sayandip Mallick (Chief Engineer & Admin)",
     "badgeId": "CHIEF-ENG-01",
     "role": "SYSTEM_ADMIN",
@@ -21,13 +21,19 @@
       "FINANCIAL_ADMIN",
       "RESET_SIM",
       "STOP_SIMULATION",
-      "APPROVE_PARAMETER_CHANGES"
-    ]
+      "APPROVE_PARAMETER_CHANGES",
+      "DELETE_AUDIT_LOGS"
+    ],
+    "alternateEmails": [
+      "2023meb017.sayandip@students.iiests.ac.in",
+      "2023meb017"
+    ],
+    "updatedAt": "2026-12-02T20:26:20.004Z"
   },
   {
     "id": "usr-admin-nilesh",
     "email": "nilesh.banik@mech.iiests.ac.in",
-    "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "password": "scrypt$6f14c0c04e8fddd06b66c0e23c878fc0$6fab4ba19c29fe39b6a8a23bc7ca77af008deb02c10aec23167b7511fa9ba10debfbf124ad74e49a7ad920b3ccdc59d408e143840da63cff68e8a9ca44b3883b",
     "name": "Nilesh Banik",
     "badgeId": "2023MEB003",
     "role": "SYSTEM_ADMIN",
@@ -47,12 +53,16 @@
       "RESET_SIM",
       "STOP_SIMULATION",
       "APPROVE_PARAMETER_CHANGES"
-    ]
+    ],
+    "alternateEmails": [
+      "2023meb003.nilesh@students.iiests.ac.in"
+    ],
+    "updatedAt": "2026-12-02T20:26:20.219Z"
   },
   {
     "id": "usr-admin-soumyajit",
     "email": "soumyajit.chakraborty@mech.iiests.ac.in",
-    "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "password": "scrypt$462faec68655da28490f35651d7dbe60$f3fcf1baf48905fa768762a0f4db2d0b5816a2c60a9611288a3310c8b786fb6ef4dc43847b02db53347541c848a3e173f2b796772dc53e140544ba261ccbd0ad",
     "name": "Soumyajit Chakraborty",
     "badgeId": "2023MEB015",
     "role": "SYSTEM_ADMIN",
@@ -72,12 +82,16 @@
       "RESET_SIM",
       "STOP_SIMULATION",
       "APPROVE_PARAMETER_CHANGES"
-    ]
+    ],
+    "alternateEmails": [
+      "2023meb015.soumyajit@students.iiests.ac.in"
+    ],
+    "updatedAt": "2026-12-02T20:26:20.429Z"
   },
   {
     "id": "usr-admin-chitrayan",
     "email": "chitrayan.biswas@mech.iiests.ac.in",
-    "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "password": "scrypt$c6cbdc986debb6ecd70c2a2f843d0221$32bca953563f43788b1f206c37b9cf92d4926105c6b2b08b369c5baac8bd63f995ca170255419250ee2523570209f20990e5963a77c26c4c3108ed45adf3882a",
     "name": "Chitrayan Biswas",
     "badgeId": "2023MEB019",
     "role": "SYSTEM_ADMIN",
@@ -97,7 +111,11 @@
       "RESET_SIM",
       "STOP_SIMULATION",
       "APPROVE_PARAMETER_CHANGES"
-    ]
+    ],
+    "alternateEmails": [
+      "2023meb019.chitrayan@students.iiests.ac.in"
+    ],
+    "updatedAt": "2026-12-02T20:26:20.641Z"
   },
   {
     "id": "usr-opr-101",
@@ -231,7 +249,7 @@
   {
     "id": "usr-opr-107",
     "email": "vikram.verma@tata-defense.in",
-    "password": "7340807db0d4dd75661952f02544182a4999ef506899dd979ca86eb46fa85ffe",
+    "password": "scrypt$c3cdc383671e680838ff47e4233ab265$92e4d92e3da4ceb214da5d1fc70e21cf246188c9f294524543b854273bd195c4cf7474ae9b2ae52c8df1d464a479a17c38ad925165a1d4e411baf81b1cb616c7",
     "name": "Vikram Verma",
     "badgeId": "TASL-OPR-881",
     "role": "PLANT_OPERATOR",
@@ -404,5 +422,729 @@
     "role": "QUALITY_ENGINEER",
     "roleTitle": "Quality Assurance Inspector",
     "password": "e09a77530a80ce27ac4a0620adec6a2938ec7856180e5e1188df70eecef10a8c"
+  },
+  {
+    "id": "usr-mx4huwvs",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "approvedBy": "chitrayan.biswas@mech.iiests.ac.in",
+    "status": "REJECTED",
+    "roleTitle": "Certified Plant Operator",
+    "role": "PLANT_OPERATOR",
+    "approvedAt": "2026-12-01T09:29:45.416Z",
+    "organisationId": "iiests-mech",
+    "updatedAt": "2026-12-02T20:26:21.488Z",
+    "rejectionReason": "Declined by Chief Engineer / System Administrator.",
+    "badgeId": "2029strse",
+    "createdAt": "2026-12-01T09:28:07.672Z",
+    "email": "biswaschitrayan@gmail.com",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "name": "rio biswas",
+    "department": "mechanical",
+    "password": "9623818d65ba155ceff96b0f05a4ce0db6e0d7ab827b0e2fb2a67932e049f066"
+  },
+  {
+    "id": "usr-mx4hvgql",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "status": "REJECTED",
+    "updatedAt": "2026-12-02T20:26:21.551Z",
+    "role": "PLANT_SUPERVISOR",
+    "createdAt": "2026-12-01T09:28:33.405Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "badgeId": "ME003",
+    "rejectionReason": "Declined by Chief Engineer / System Administrator.",
+    "email": "baniknilesh2@gmail.com",
+    "organisationId": "iiests-mech",
+    "name": "bombastic",
+    "department": "doom",
+    "password": "cc1985eee4dc73990aa666b807000d43b709dbb480b8301e93b5d9ab283355af"
+  },
+  {
+    "id": "usr-mx4i9c14",
+    "organisationId": "iiests-mech",
+    "updatedAt": "2026-12-02T20:26:21.616Z",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "email": "riomystery869@gmailcom",
+    "role": "PLANT_OPERATOR",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "status": "APPROVED",
+    "approvedAt": "2026-12-01T09:39:27.566Z",
+    "createdAt": "2026-12-01T09:39:20.488Z",
+    "badgeId": "2029stxr",
+    "roleTitle": "Certified Plant Operator",
+    "department": "mechanical",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "name": "Chitrayyyyy",
+    "password": "7ae98e44bf2d496b4faa80f27337fe0d6383bb7ce59fc67fd15fbd8cd91152f4"
+  },
+  {
+    "id": "usr-mx4il9ep",
+    "updatedAt": "2026-12-02T20:26:21.679Z",
+    "email": "2023meb003.nilesh@students.iiests.ac.in",
+    "organisationId": "hal-aerospace-actuator-division",
+    "role": "PLANT_OPERATOR",
+    "createdAt": "2026-12-01T09:48:36.961Z",
+    "name": "bombastic",
+    "status": "PENDING_APPROVAL",
+    "roleTitle": "Certified Plant Operator",
+    "department": "dodma",
+    "badgeId": "ME6969",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "organisationName": "HAL Aerospace Actuator Division",
+    "password": "59750a8e56a4a632fc51ac046a0ec87fb2f3dd0430de95811677a2334bc17ddb"
+  },
+  {
+    "id": "usr-mx626fko-doy",
+    "role": "PLANT_OPERATOR",
+    "createdAt": "2026-12-02T11:44:43.608Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "updatedAt": "2026-12-02T20:26:09.840Z",
+    "department": "Testing Hub",
+    "status": "PENDING_APPROVAL",
+    "badgeId": "PEND-3510",
+    "organisationName": "Unverified Test Org",
+    "name": "Pending Operator",
+    "passwordUpdatedAt": "2026-12-02T11:44:43.608Z",
+    "organisationId": "unverified-test-org",
+    "roleTitle": "Certified Plant Operator",
+    "email": "pending.1796211883510@test-org.in",
+    "password": "1913228c018868d024abf63d8936f7d29169dea488a85ead9e02e8fda169a0ca"
+  },
+  {
+    "id": "usr-mx626fqt-n3t",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "name": "Suresh Kumar",
+    "updatedAt": "2026-12-02T20:26:10.055Z",
+    "passwordUpdatedAt": "2026-12-02T11:44:43.829Z",
+    "createdAt": "2026-12-02T11:44:43.829Z",
+    "department": "Hydraulic Actuators Unit",
+    "email": "test.1796211883772@aerospace-unit.in",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "roleTitle": "Certified Plant Operator",
+    "organisationId": "hal-aerospace-actuator-division",
+    "badgeId": "TEST-OPR-3772",
+    "approvedAt": "2026-12-02T11:44:43.999Z",
+    "status": "APPROVED",
+    "role": "PLANT_OPERATOR",
+    "password": "6e8dfdcb037d139fd6049b3b68952d51b19454d88847bdafb142037889ca2d8a"
+  },
+  {
+    "id": "usr-mx626g1f-1c2",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "status": "APPROVED",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "organisationId": "iiests-mech",
+    "name": "Debashis Roy",
+    "approvedAt": "2026-12-02T11:44:44.236Z",
+    "badgeId": "SUP-4154",
+    "passwordUpdatedAt": "2026-12-02T11:44:44.211Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "email": "sup.1796211884154@plant.in",
+    "updatedAt": "2026-12-02T20:26:10.323Z",
+    "createdAt": "2026-12-02T11:44:44.211Z",
+    "role": "PLANT_SUPERVISOR",
+    "department": "Advanced Production & ERP Command",
+    "password": "dfb4d816a6ccd4d50a79b89a96ff96c70c599ed9719b85baa28b3da42be5a454"
+  },
+  {
+    "id": "usr-mx626g8c-ucv",
+    "organisationId": "iiests-mech",
+    "name": "Password Persistence Tester",
+    "roleTitle": "Certified Plant Operator",
+    "badgeId": "PWD-TEST-84405",
+    "department": "QA Lab",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "passwordUpdatedAt": "2026-12-02T11:44:44.582Z",
+    "status": "APPROVED",
+    "updatedAt": "2026-12-02T20:26:10.534Z",
+    "approvedAt": "2026-12-02T11:44:44.471Z",
+    "createdAt": "2026-12-02T11:44:44.460Z",
+    "role": "PLANT_OPERATOR",
+    "email": "pwd.1796211884405@iiests-test.in",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "password": "c79dde41aba226b3184e33d09b4bce86258f256e5bde9d23e7b5ee8a09bb4e88"
+  },
+  {
+    "id": "usr-mx62hncv-um9",
+    "createdAt": "2026-12-02T11:53:26.911Z",
+    "role": "PLANT_OPERATOR",
+    "department": "Testing Hub",
+    "badgeId": "PEND-6858",
+    "organisationName": "Unverified Test Org",
+    "email": "pending.1796212406858@test-org.in",
+    "status": "PENDING_APPROVAL",
+    "passwordUpdatedAt": "2026-12-02T11:53:26.911Z",
+    "updatedAt": "2026-12-02T20:26:10.743Z",
+    "organisationId": "unverified-test-org",
+    "roleTitle": "Certified Plant Operator",
+    "name": "Pending Operator",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "password": "65ba829268a8e1d2ce9ba281c3486729cc3270cb01e54798ed5f0dca14ed55b7"
+  },
+  {
+    "id": "usr-mx62hnjd-nr5",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "department": "Hydraulic Actuators Unit",
+    "role": "PLANT_OPERATOR",
+    "badgeId": "TEST-OPR-7089",
+    "email": "test.1796212407089@aerospace-unit.in",
+    "roleTitle": "Certified Plant Operator",
+    "name": "Suresh Kumar",
+    "approvedAt": "2026-12-02T11:53:27.318Z",
+    "status": "APPROVED",
+    "organisationId": "hal-aerospace-actuator-division",
+    "createdAt": "2026-12-02T11:53:27.145Z",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "passwordUpdatedAt": "2026-12-02T11:53:27.145Z",
+    "updatedAt": "2026-12-02T20:26:10.965Z",
+    "password": "f4d61a55b60e02e58b3db40d7d9a6b8376392d4f4a4a1f86085327faaf3e1a5d"
+  },
+  {
+    "id": "usr-mx62hntm-4yf",
+    "organisationId": "iiests-mech",
+    "email": "sup.1796212407465@plant.in",
+    "badgeId": "SUP-7465",
+    "department": "Advanced Production & ERP Command",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "role": "PLANT_SUPERVISOR",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "name": "Debashis Roy",
+    "createdAt": "2026-12-02T11:53:27.513Z",
+    "passwordUpdatedAt": "2026-12-02T11:53:27.513Z",
+    "status": "APPROVED",
+    "updatedAt": "2026-12-02T20:26:11.198Z",
+    "approvedAt": "2026-12-02T11:53:27.542Z",
+    "password": "3133dff076c4855acf34f879676b37887505e4cd41493524f9369e7ebabc16c4"
+  },
+  {
+    "id": "usr-mx62ho0w-kua",
+    "updatedAt": "2026-12-02T20:26:11.412Z",
+    "department": "QA Lab",
+    "createdAt": "2026-12-02T11:53:27.776Z",
+    "name": "Password Persistence Tester",
+    "passwordUpdatedAt": "2026-12-02T11:53:27.900Z",
+    "status": "APPROVED",
+    "organisationId": "iiests-mech",
+    "roleTitle": "Certified Plant Operator",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "role": "PLANT_OPERATOR",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "email": "pwd.1796212407718@iiests-test.in",
+    "badgeId": "PWD-TEST-07718",
+    "approvedAt": "2026-12-02T11:53:27.786Z",
+    "password": "854e47b116c36eb72e7922d5e59c5b81e020e7c76c7ebccdd89f89e7f1cf475a"
+  },
+  {
+    "id": "usr-mx6dwtu5-lll",
+    "roleTitle": "Certified Plant Operator",
+    "email": "pending.1796231590857@test-org.in",
+    "organisationName": "Unverified Test Org",
+    "badgeId": "PEND-0857",
+    "department": "Testing Hub",
+    "role": "PLANT_OPERATOR",
+    "status": "PENDING_APPROVAL",
+    "updatedAt": "2026-12-02T20:26:11.626Z",
+    "name": "Pending Operator",
+    "passwordUpdatedAt": "2026-12-02T17:13:10.925Z",
+    "organisationId": "unverified-test-org",
+    "createdAt": "2026-12-02T17:13:10.925Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "password": "91c9996be763e3fd612ebc427ba3b9567f24d3279dbfc881b15c22abb5616d99"
+  },
+  {
+    "id": "usr-mx6dwu0q-qid",
+    "organisationId": "hal-aerospace-actuator-division",
+    "badgeId": "TEST-OPR-1096",
+    "status": "APPROVED",
+    "roleTitle": "Certified Plant Operator",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "name": "Suresh Kumar",
+    "approvedAt": "2026-12-02T17:13:11.324Z",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "role": "PLANT_OPERATOR",
+    "passwordUpdatedAt": "2026-12-02T17:13:11.162Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "updatedAt": "2026-12-02T20:26:11.843Z",
+    "department": "Hydraulic Actuators Unit",
+    "createdAt": "2026-12-02T17:13:11.162Z",
+    "email": "test.1796231591096@aerospace-unit.in",
+    "password": "5cd05d5ded3a57665cc5191f9e593657eb47d78218ff7a882a91e44182e49624"
+  },
+  {
+    "id": "usr-mx6dwua0-7cd",
+    "department": "Advanced Production & ERP Command",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "status": "APPROVED",
+    "passwordUpdatedAt": "2026-12-02T17:13:11.496Z",
+    "role": "PLANT_SUPERVISOR",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "badgeId": "SUP-1445",
+    "name": "Debashis Roy",
+    "approvedAt": "2026-12-02T17:13:11.531Z",
+    "organisationId": "iiests-mech",
+    "updatedAt": "2026-12-02T20:26:12.092Z",
+    "email": "sup.1796231591445@plant.in",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "createdAt": "2026-12-02T17:13:11.496Z",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "password": "1d18598bacfc546baf1a013881f3e97c3e50512fe883f287b37942ed6c23157a"
+  },
+  {
+    "id": "usr-mx6dwukd-wzr",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "badgeId": "PWD-TEST-91817",
+    "organisationId": "iiests-mech",
+    "approvedAt": "2026-12-02T17:13:11.882Z",
+    "roleTitle": "Certified Plant Operator",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "name": "Password Persistence Tester",
+    "status": "APPROVED",
+    "department": "QA Lab",
+    "passwordUpdatedAt": "2026-12-02T17:13:12.174Z",
+    "email": "pwd.1796231591817@iiests-test.in",
+    "createdAt": "2026-12-02T17:13:11.869Z",
+    "role": "PLANT_OPERATOR",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "updatedAt": "2026-12-02T20:26:12.158Z",
+    "password": "1bb6aa63091a6206f7e74a0c7544d8bccc5ecbfdb7cdd997d93fefe054a32508"
+  },
+  {
+    "id": "usr-mx6gfhvl-lli",
+    "organisationId": "unverified-test-org",
+    "roleTitle": "Certified Plant Operator",
+    "badgeId": "PEND-1048",
+    "status": "PENDING_APPROVAL",
+    "email": "pending.1796235821048@test-org.in",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "name": "Pending Operator",
+    "department": "Testing Hub",
+    "updatedAt": "2026-12-02T20:26:12.396Z",
+    "role": "PLANT_OPERATOR",
+    "passwordUpdatedAt": "2026-12-02T18:23:41.121Z",
+    "createdAt": "2026-12-02T18:23:41.121Z",
+    "organisationName": "Unverified Test Org",
+    "password": "068140ce139609405f9762e5f3c02382e7505e7d5205778b0cd211c7a94bef6b"
+  },
+  {
+    "id": "usr-mx6gfi3w-2kw",
+    "approvedAt": "2026-12-02T18:23:41.592Z",
+    "role": "PLANT_OPERATOR",
+    "createdAt": "2026-12-02T18:23:41.420Z",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "status": "APPROVED",
+    "updatedAt": "2026-12-02T20:26:12.623Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "organisationName": "HAL Aerospace Actuator Division",
+    "email": "test.1796235821364@aerospace-unit.in",
+    "badgeId": "TEST-OPR-1364",
+    "department": "Hydraulic Actuators Unit",
+    "passwordUpdatedAt": "2026-12-02T18:23:41.420Z",
+    "organisationId": "hal-aerospace-actuator-division",
+    "name": "Suresh Kumar",
+    "roleTitle": "Certified Plant Operator",
+    "password": "9dea148c14db04faa1d36c8ed6e034faed2528c7d3de8f0f5e87f899b9cf631b"
+  },
+  {
+    "id": "usr-mx6gfiea-4rh",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "organisationId": "iiests-mech",
+    "status": "APPROVED",
+    "role": "PLANT_SUPERVISOR",
+    "badgeId": "SUP-1735",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "department": "Advanced Production & ERP Command",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "createdAt": "2026-12-02T18:23:41.794Z",
+    "approvedAt": "2026-12-02T18:23:41.827Z",
+    "email": "sup.1796235821735@plant.in",
+    "updatedAt": "2026-12-02T20:26:12.832Z",
+    "passwordUpdatedAt": "2026-12-02T18:23:41.794Z",
+    "name": "Debashis Roy",
+    "password": "cf57977e56b5cc234c90d644820043133b944fe4b5146367cdbf4b25155f4663"
+  },
+  {
+    "id": "usr-mx6gfiof-7xt",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "email": "pwd.1796235822109@iiests-test.in",
+    "badgeId": "PWD-TEST-22109",
+    "role": "PLANT_OPERATOR",
+    "department": "QA Lab",
+    "roleTitle": "Certified Plant Operator",
+    "status": "APPROVED",
+    "organisationId": "iiests-mech",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "passwordUpdatedAt": "2026-12-02T18:23:42.490Z",
+    "createdAt": "2026-12-02T18:23:42.159Z",
+    "name": "Password Persistence Tester",
+    "approvedAt": "2026-12-02T18:23:42.171Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "updatedAt": "2026-12-02T20:26:13.050Z",
+    "password": "78c7378a65915069dbcc795ad5dccea9443f184b2660e22e44cfbcba17d0a57c"
+  },
+  {
+    "id": "usr-mx6gjug1-8yj",
+    "department": "Testing Hub",
+    "email": "pending.1796236023978@test-org.in",
+    "roleTitle": "Certified Plant Operator",
+    "organisationId": "unverified-test-org",
+    "organisationName": "Unverified Test Org",
+    "status": "PENDING_APPROVAL",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "badgeId": "PEND-3978",
+    "role": "PLANT_OPERATOR",
+    "updatedAt": "2026-12-02T20:26:13.119Z",
+    "name": "Pending Operator",
+    "passwordUpdatedAt": "2026-12-02T18:27:04.032Z",
+    "createdAt": "2026-12-02T18:27:04.032Z",
+    "password": "8ef6bd2fbd87ca07077e54f49715c5df49da428150b0fd68fed5b7280f8c9665"
+  },
+  {
+    "id": "usr-mx6gjuma-74f",
+    "passwordUpdatedAt": "2026-12-02T18:27:04.258Z",
+    "organisationId": "hal-aerospace-actuator-division",
+    "updatedAt": "2026-12-02T20:26:13.359Z",
+    "department": "Hydraulic Actuators Unit",
+    "badgeId": "TEST-OPR-4198",
+    "name": "Suresh Kumar",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "createdAt": "2026-12-02T18:27:04.258Z",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "approvedAt": "2026-12-02T18:27:04.425Z",
+    "role": "PLANT_OPERATOR",
+    "status": "APPROVED",
+    "roleTitle": "Certified Plant Operator",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "email": "test.1796236024198@aerospace-unit.in",
+    "password": "15104d47a82537adbf5fc7254ae816557433ed08873012bee035073f40891386"
+  },
+  {
+    "id": "usr-mx6gjuwa-q65",
+    "status": "APPROVED",
+    "approvedAt": "2026-12-02T18:27:04.674Z",
+    "badgeId": "SUP-4550",
+    "createdAt": "2026-12-02T18:27:04.618Z",
+    "email": "sup.1796236024550@plant.in",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "name": "Debashis Roy",
+    "passwordUpdatedAt": "2026-12-02T18:27:04.618Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "updatedAt": "2026-12-02T20:26:13.575Z",
+    "role": "PLANT_SUPERVISOR",
+    "organisationId": "iiests-mech",
+    "department": "Advanced Production & ERP Command",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "password": "80e85fc80e8bf58f0b917343345126dc6ff4c8043e4f78c5d1393b1282e217c4"
+  },
+  {
+    "id": "usr-mx6gjv82-ube",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "passwordUpdatedAt": "2026-12-02T18:27:05.384Z",
+    "badgeId": "PWD-TEST-24986",
+    "approvedAt": "2026-12-02T18:27:05.052Z",
+    "role": "PLANT_OPERATOR",
+    "email": "pwd.1796236024986@iiests-test.in",
+    "roleTitle": "Certified Plant Operator",
+    "status": "APPROVED",
+    "organisationId": "iiests-mech",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "name": "Password Persistence Tester",
+    "createdAt": "2026-12-02T18:27:05.042Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "updatedAt": "2026-12-02T20:26:13.793Z",
+    "department": "QA Lab",
+    "password": "8b5a6c620268bbe51d7c601e93803d6f7da96cd7514ccc4fb99687020ed198cc"
+  },
+  {
+    "id": "usr-mx6kiumx-i37",
+    "organisationName": "Unverified Test Org",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "department": "Testing Hub",
+    "role": "PLANT_OPERATOR",
+    "badgeId": "PEND-6010",
+    "email": "pending.1796242696010@test-org.in",
+    "roleTitle": "Certified Plant Operator",
+    "name": "Pending Operator",
+    "organisationId": "unverified-test-org",
+    "status": "PENDING_APPROVAL",
+    "createdAt": "2026-12-02T20:18:16.089Z",
+    "passwordUpdatedAt": "2026-12-02T20:18:16.089Z",
+    "updatedAt": "2026-12-02T20:26:14.051Z",
+    "password": "4f4e4962c8210903368898f8721281366b7e6c4b5a31e91a614dd74829e763b1"
+  },
+  {
+    "id": "usr-mx6kiuvb-94y",
+    "organisationId": "hal-aerospace-actuator-division",
+    "status": "APPROVED",
+    "roleTitle": "Certified Plant Operator",
+    "email": "test.1796242696291@aerospace-unit.in",
+    "badgeId": "TEST-OPR-6291",
+    "role": "PLANT_OPERATOR",
+    "department": "Hydraulic Actuators Unit",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "updatedAt": "2026-12-02T20:26:14.271Z",
+    "name": "Suresh Kumar",
+    "approvedAt": "2026-12-02T20:18:16.580Z",
+    "passwordUpdatedAt": "2026-12-02T20:18:16.391Z",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "createdAt": "2026-12-02T20:18:16.391Z",
+    "password": "41998cda94ab52cd746c69afc8b5bc1238c960c9c5aeb1c3f929ff1d35423292"
+  },
+  {
+    "id": "usr-mx6kiv6l-zl7",
+    "approvedAt": "2026-12-02T20:18:16.837Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "badgeId": "SUP-6737",
+    "organisationId": "iiests-mech",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "name": "Debashis Roy",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "passwordUpdatedAt": "2026-12-02T20:18:16.797Z",
+    "createdAt": "2026-12-02T20:18:16.797Z",
+    "role": "PLANT_SUPERVISOR",
+    "department": "Advanced Production & ERP Command",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "email": "sup.1796242696737@plant.in",
+    "status": "APPROVED",
+    "updatedAt": "2026-12-02T20:26:14.492Z",
+    "password": "b4a1a93a3fa64067bd1b881d131b48bbd4de82dfb41fb76422313281c6215c8b"
+  },
+  {
+    "id": "usr-mx6kiviw-6qh",
+    "createdAt": "2026-12-02T20:18:17.240Z",
+    "approvedAt": "2026-12-02T20:18:17.253Z",
+    "passwordUpdatedAt": "2026-12-02T20:18:17.598Z",
+    "updatedAt": "2026-12-02T20:26:14.702Z",
+    "role": "PLANT_OPERATOR",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "name": "Password Persistence Tester",
+    "email": "pwd.1796242697180@iiests-test.in",
+    "department": "QA Lab",
+    "organisationId": "iiests-mech",
+    "status": "APPROVED",
+    "roleTitle": "Certified Plant Operator",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "badgeId": "PWD-TEST-97180",
+    "password": "173d699037a49464da5beaab492a784e4c49123141738a276c5b24eb2badbd07"
+  },
+  {
+    "id": "usr-mx6ksl4r-p1d",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "updatedAt": "2026-12-02T20:26:14.910Z",
+    "role": "PLANT_OPERATOR",
+    "passwordUpdatedAt": "2026-12-02T20:25:50.331Z",
+    "createdAt": "2026-12-02T20:25:50.331Z",
+    "organisationId": "unverified-test-org",
+    "status": "PENDING_APPROVAL",
+    "roleTitle": "Certified Plant Operator",
+    "badgeId": "PEND-9626",
+    "organisationName": "Unverified Test Org",
+    "department": "Testing Hub",
+    "name": "Pending Operator",
+    "email": "pending.1796243149626@test-org.in",
+    "password": "04def8ce6c58119449f16218fdff8b06facd94057703f554a357095a29d661b9"
+  },
+  {
+    "id": "usr-mx6ksmi0-o5d",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "roleTitle": "Certified Plant Operator",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "status": "APPROVED",
+    "organisationName": "HAL Aerospace Actuator Division",
+    "name": "Suresh Kumar",
+    "organisationId": "hal-aerospace-actuator-division",
+    "approvedAt": "2026-12-02T20:25:53.743Z",
+    "badgeId": "TEST-OPR-1413",
+    "email": "test.1796243151413@aerospace-unit.in",
+    "updatedAt": "2026-12-02T20:26:15.136Z",
+    "passwordUpdatedAt": "2026-12-02T20:25:52.104Z",
+    "createdAt": "2026-12-02T20:25:52.104Z",
+    "department": "Hydraulic Actuators Unit",
+    "role": "PLANT_OPERATOR",
+    "password": "a2ac4a561851847b4c726b1bf3a8c8697f690a126586045c804763c509a1ab7f"
+  },
+  {
+    "id": "usr-mx6ksq16-85c",
+    "name": "Debashis Roy",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC",
+      "ERP_MRP_CONFIG"
+    ],
+    "email": "sup.1796243156006@plant.in",
+    "department": "Advanced Production & ERP Command",
+    "roleTitle": "Production Cell Supervisor (ERP/MRP Lead)",
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "organisationId": "iiests-mech",
+    "status": "APPROVED",
+    "createdAt": "2026-12-02T20:25:56.682Z",
+    "role": "PLANT_SUPERVISOR",
+    "badgeId": "SUP-6006",
+    "approvedAt": "2026-12-02T20:25:58.404Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "updatedAt": "2026-12-02T20:26:15.358Z",
+    "passwordUpdatedAt": "2026-12-02T20:25:56.682Z",
+    "password": "0491721131b1c085415df01f4a4f1715c136cd54101325f87a91a0ab827ecce6"
+  },
+  {
+    "id": "usr-mx6kswzb-lsc",
+    "createdAt": "2026-12-02T20:26:05.687Z",
+    "permissions": [
+      "VIEW_TWIN",
+      "CONTROL_CONVEYOR",
+      "LOG_QC"
+    ],
+    "approvedBy": "sayandipmallickclassf@gmail.com",
+    "updatedAt": "2026-12-02T20:26:10.747Z",
+    "status": "APPROVED",
+    "email": "pwd.1796243164997@iiests-test.in",
+    "name": "Password Persistence Tester",
+    "passwordUpdatedAt": "2026-12-02T20:26:10.746Z",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "approvedAt": "2026-12-02T20:26:06.338Z",
+    "organisationId": "iiests-mech",
+    "role": "PLANT_OPERATOR",
+    "department": "QA Lab",
+    "roleTitle": "Certified Plant Operator",
+    "badgeId": "PWD-TEST-64997",
+    "password": "4fe9cd612e89cc405a89b724601cc35ed804627e955fe5054e61ace9cec9b3f1"
   }
 ]

@@ -410,6 +410,15 @@ export interface FaultIncidentRecord {
   actionTaken?: string;
 }
 
+export interface PlantConnectionLink {
+  id: string;
+  from: string;
+  to: string;
+  fromPortId?: string;
+  toPortId?: string;
+  transferRateSeconds?: number;
+}
+
 export interface PlantSimulationState {
   timeSeconds: number;
   isRunning: boolean;
@@ -427,9 +436,14 @@ export interface PlantSimulationState {
   performanceHistory: DailyPerformanceRecord[];
   itemLifecycleLedger?: ItemLifecycleRecord[];
   faultIncidentHistory?: FaultIncidentRecord[];
+  customConnections?: PlantConnectionLink[];
+  customLayoutAppliedAt?: number;
+  customLayoutVersion?: number;
+  stateVersion?: number;
   targetEnvironment?: 'PRODUCTION' | 'SIMULATION' | 'HISTORICAL';
   activeOperatorName?: string;
   _savedWallTime?: number;
   _serverSavedTimestamp?: number;
 }
+
 

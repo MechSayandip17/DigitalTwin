@@ -46,6 +46,14 @@ import {
   pickNewestProductionState,
 } from './utils/environmentIsolation';
 import {
+  getYesterdayDateString,
+  validateModeDate,
+  getModePermissions,
+  sanitizeConfigProposal,
+  computeAuthoritativeClock,
+} from './utils/modeGovernance';
+import { AuditTrailView } from './components/AuditTrailView';
+import {
   Activity,
   AlertTriangle,
   BookOpen,
@@ -80,6 +88,11 @@ import {
   Lock,
   Play,
   Pause,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Radio,
+  History,
 } from 'lucide-react';
 import { OperatorLoginPortal } from './components/OperatorLoginPortal';
 import {
@@ -90,6 +103,8 @@ import {
   PRECONFIGURED_OPERATORS,
   DESIGNATED_ADMINS,
   ParameterChangeRequest,
+  isDesignatedAdminUser,
+  isSayandipUser,
 } from './types/auth';
 import { EntityInspectionModal, InspectableStationId } from './components/EntityInspectionModal';
 import { apiClient } from './services/apiClient';
@@ -238,6 +253,30 @@ export default function App() {
   });
 
   const [isApprovalsModalOpen, setIsApprovalsModalOpen] = useState(false);
+  const [approvalsModalTab, setApprovalsModalTab] = useState<'proposals' | 'audit'>('proposals');
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [changePwdForm, setChangePwdForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmNewPassword: '',
+  });
+  const [showChangePwdFields, setShowChangePwdFields] = useState({
+    current: false,
+    next: false,
+    confirm: false,
+  });
+  const [changePwdStatus, setChangePwdStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [isChangingPwd, setIsChangingPwd] = useState(false);
+
+  // Bank-grade session timer & live server clock synchronization telemetry
+  const [sessionElapsedSec, setSessionElapsedSec] = useState(0);
+  const [clockSyncInfo, setClockSyncInfo] = useState<{
+    synced: boolean;
+    lastSyncWallMs: number;
+    stateVersion: number;
+  }>({ synced: false, lastSyncWallMs: 0, stateVersion: 0 });
+  const serverTimeOffsetMsRef = useRef<number>(0);
+
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY';
@@ -353,25 +392,24 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [simulationState, authSession]);
 
-  const handleLogin = async (operator: OperatorProfile, environment: TwinEnvironment, organisation?: OrganisationRecord) => {
+  const handleLogin = async (
+    operator: OperatorProfile,
+    environment: TwinEnvironment,
+    organisation?: OrganisationRecord,
+    sessionToken?: string
+  ) => {
     const orgName = organisation?.name || operator.organisation || 'Mechanical Engg. Dept., IIESTS';
     const orgId = organisation?.id || operator.organisationId || 'iiests-mech';
-    const isSuperAdmin =
-      operator.role === 'SYSTEM_ADMIN' ||
-      operator.badgeId === 'CHIEF-ENG-01' ||
-      operator.badgeId === '2023MEB003' ||
-      operator.badgeId === '2023MEB015' ||
-      operator.badgeId === '2023MEB019' ||
-      operator.email === 'sayandipmallickclassf@gmail.com' ||
-      operator.email === 'rumapolosaha@gmail.com' ||
-      operator.email === 'nilesh.banik@mech.iiests.ac.in' ||
-      operator.email === 'soumyajit.chakraborty@mech.iiests.ac.in' ||
-      operator.email === 'chitrayan.biswas@mech.iiests.ac.in';
-
+    const isSuperAdmin = isDesignatedAdminUser(operator);
     const effectiveEnv: TwinEnvironment =
       isSuperAdmin && environment !== 'SIMULATION' && environment !== 'HISTORICAL'
         ? 'PRODUCTION'
         : environment;
+
+    // Keep verified JWT strictly in memory (never localStorage/sessionStorage)
+    if (sessionToken) {
+      apiClient.setAuthToken(sessionToken);
+    }
 
     // Flush active in-memory Production state before switching into Simulation/Historical sandbox
     if (
@@ -382,33 +420,37 @@ export default function App() {
       try {
         const prodSnapshot = {
           ...simulationState,
-          targetEnvironment: 'PRODUCTION',
+          targetEnvironment: 'PRODUCTION' as TwinEnvironment,
           _savedWallTime: Date.now(),
         };
         localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodSnapshot));
         localStorage.setItem(`aerotwin_tenant_state_${orgId}`, JSON.stringify(prodSnapshot));
         localStorage.setItem('aerotwin_last_saved_wall_time', String(Date.now()));
-        apiClient.saveTenantState(orgId, prodSnapshot).catch(() => {});
+        apiClient.saveModeState(orgId, 'PRODUCTION', prodSnapshot).catch(() => {});
       } catch {
         // ignore
       }
     }
 
     const updatedOp = { ...operator, organisation: orgName, organisationId: orgId };
+    const loginNow = Date.now();
     const session: AuthSession = {
       isAuthenticated: true,
       operator: updatedOp,
       environment: effectiveEnv,
-      sessionToken: `token-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-      loginTimestamp: Date.now(),
+      sessionToken: '', // Stored strictly in memory via apiClient.setAuthToken
+      loginTimestamp: loginNow,
     };
     setAuthSession(session);
+    setSessionElapsedSec(0);
+
     try {
       sessionStorage.setItem('digiTwin_auth_session', JSON.stringify(session));
-      const isProduction = effectiveEnv === 'PRODUCTION';
+      const todayStr = getTodayCalendarDateString();
+      const yesterdayStr = getYesterdayDateString(todayStr);
 
-      if (isProduction) {
-        // PRODUCTION DIGITAL TWIN: Restore newest verified Production state without reset or pause
+      if (effectiveEnv === 'PRODUCTION') {
+        // PRODUCTION MODE: Authoritative server DB + synchronized server clock + locked to today's calendar date
         let parsedLocal: any = null;
         try {
           const localTenant = localStorage.getItem(`aerotwin_tenant_state_${orgId}`);
@@ -420,89 +462,181 @@ export default function App() {
           parsedLocal = null;
         }
 
-        const remote = await apiClient.loadTenantState(orgId);
-        const rawRemote = remote && remote.stations && remote.config ? remote : remote?.state?.stations ? remote.state : null;
-        const chosen = pickNewestProductionState(parsedLocal, rawRemote);
+        const [remoteMode, clockSync] = await Promise.all([
+          apiClient.loadModeState(orgId, 'PRODUCTION'),
+          apiClient.getProductionClockSync(orgId),
+        ]);
+        const rawRemote = remoteMode?.stations
+          ? remoteMode
+          : remoteMode?.state?.stations
+          ? remoteMode.state
+          : null;
+        // Prefer authoritative server state when available (especially when stateVersion > local)
+        let chosen: any = rawRemote || parsedLocal;
+        if (rawRemote && parsedLocal) {
+          const rVer = Number(rawRemote.stateVersion || 0);
+          const lVer = Number(parsedLocal.stateVersion || 0);
+          chosen = rVer >= lVer ? rawRemote : pickNewestProductionState(parsedLocal, rawRemote);
+        }
+
+        const clockAnchor = clockSync?.clockAnchor || (typeof clockSync?.simulatedSecondsOfDay === 'number' ? clockSync : null);
+        if (clockSync?.serverNowMs) {
+          serverTimeOffsetMsRef.current = clockSync.serverNowMs - Date.now();
+        }
+        if (clockAnchor) {
+          setClockSyncInfo({
+            synced: true,
+            lastSyncWallMs: Date.now(),
+            stateVersion: clockSync?.stateVersion ?? clockAnchor.stateVersion ?? 0,
+          });
+        }
 
         if (chosen) {
-          const shouldRun = chosen.isRunning !== undefined ? Boolean(chosen.isRunning) : true;
+          const shouldRun =
+            clockAnchor !== null
+              ? Boolean(clockAnchor.isRunning)
+              : chosen.isRunning !== undefined
+              ? Boolean(chosen.isRunning)
+              : true;
+
           let updatedState: PlantSimulationState = {
             ...chosen,
             targetEnvironment: 'PRODUCTION',
             isRunning: shouldRun,
+            simulationSpeed: clockAnchor?.simulationSpeed ?? chosen.simulationSpeed ?? 1,
+            config: {
+              ...chosen.config,
+              simulatedDate: todayStr, // Strict Production rule: locked to today
+            },
           };
-          const savedWall = chosen._serverSavedTimestamp || chosen._savedWallTime || remote?._serverSavedTimestamp;
-          if (shouldRun && savedWall) {
-            const elapsedRealSeconds = Math.max(0, (Date.now() - Number(savedWall)) / 1000);
-            if (elapsedRealSeconds > 0.5 && elapsedRealSeconds < 86400 * 7) {
-              const speed = chosen.simulationSpeed || 1;
-              const simSecondsToAdvance = elapsedRealSeconds * speed;
-              const maxChunks = 40;
-              const chunkDt = simSecondsToAdvance / maxChunks;
-              for (let i = 0; i < maxChunks; i++) {
-                updatedState = tickSimulation(updatedState, chunkDt);
+
+          if (clockAnchor) {
+            const authClock = computeAuthoritativeClock(clockAnchor, Date.now() + serverTimeOffsetMsRef.current);
+            updatedState = {
+              ...updatedState,
+              timeSeconds: authClock.timeSeconds,
+              simulationSpeed: authClock.simulationSpeed,
+              isRunning: authClock.isRunning,
+              stateVersion: clockSync?.stateVersion ?? clockAnchor.stateVersion ?? updatedState.stateVersion ?? 0,
+              config: {
+                ...updatedState.config,
+                simulatedDate: todayStr,
+                simulatedDayCount: authClock.simulatedDayCount,
+                simulatedSecondsOfDay: authClock.simulatedSecondsOfDay,
+              },
+            };
+          } else {
+            const savedWall = chosen._serverSavedTimestamp || chosen._savedWallTime;
+            if (shouldRun && savedWall) {
+              const elapsedRealSeconds = Math.max(0, (Date.now() - Number(savedWall)) / 1000);
+              if (elapsedRealSeconds > 0.5 && elapsedRealSeconds < 86400 * 7) {
+                const speed = chosen.simulationSpeed || 1;
+                const simSecondsToAdvance = elapsedRealSeconds * speed;
+                const maxChunks = 30;
+                const chunkDt = simSecondsToAdvance / maxChunks;
+                for (let i = 0; i < maxChunks; i++) {
+                  updatedState = tickSimulation(updatedState, chunkDt);
+                }
+                updatedState.config.simulatedDate = todayStr;
               }
             }
           }
           setSimulationState(updatedState);
         } else {
-          // Initialize Production if none saved yet (or retain existing valid Production state)
           setSimulationState(prev => {
-            if (isValidProductionSnapshot(prev)) {
-              return { ...prev, targetEnvironment: 'PRODUCTION', isRunning: true };
+            const baseFresh = isValidProductionSnapshot(prev)
+              ? { ...prev, targetEnvironment: 'PRODUCTION' as TwinEnvironment }
+              : { ...createInitialPlantState(prev.config, false), targetEnvironment: 'PRODUCTION' as TwinEnvironment };
+            if (clockAnchor) {
+              const authClock = computeAuthoritativeClock(clockAnchor, Date.now() + serverTimeOffsetMsRef.current);
+              return {
+                ...baseFresh,
+                isRunning: authClock.isRunning,
+                simulationSpeed: authClock.simulationSpeed,
+                timeSeconds: authClock.timeSeconds,
+                stateVersion: clockSync?.stateVersion ?? clockAnchor.stateVersion ?? 0,
+                config: {
+                  ...baseFresh.config,
+                  simulatedDate: todayStr,
+                  simulatedDayCount: authClock.simulatedDayCount,
+                  simulatedSecondsOfDay: authClock.simulatedSecondsOfDay,
+                },
+              };
             }
-            return { ...createInitialPlantState(prev.config, true), targetEnvironment: 'PRODUCTION' };
+            return {
+              ...baseFresh,
+              isRunning: true,
+              config: { ...baseFresh.config, simulatedDate: todayStr },
+            };
           });
         }
       } else {
-        // SANDBOX MODES: SIMULATION or HISTORICAL (strictly decoupled from PRODUCTION timer/store)
-        const sandboxKey = resolveEnvironmentStorageKey(effectiveEnv, orgId);
-        const savedSandbox = localStorage.getItem(sandboxKey);
-        if (savedSandbox) {
-          try {
-            const parsed = JSON.parse(savedSandbox);
-            if (parsed && parsed.stations && parsed.config) {
-              setSimulationState({ ...parsed, targetEnvironment: effectiveEnv, isRunning: false });
-              return;
+        // ISOLATED SANDBOX MODES: SIMULATION or HISTORICAL (each has its own server DB file + localStorage key)
+        const remoteSandbox = await apiClient.loadModeState(orgId, effectiveEnv);
+        let restoredSandbox: PlantSimulationState | null =
+          remoteSandbox?.stations && remoteSandbox?.config
+            ? remoteSandbox
+            : remoteSandbox?.state?.stations && remoteSandbox?.state?.config
+            ? remoteSandbox.state
+            : null;
+
+        if (!restoredSandbox) {
+          const sandboxKey = resolveEnvironmentStorageKey(effectiveEnv, orgId);
+          const savedSandbox = localStorage.getItem(sandboxKey);
+          if (savedSandbox) {
+            try {
+              const parsed = JSON.parse(savedSandbox);
+              if (parsed && parsed.stations && parsed.config) {
+                restoredSandbox = parsed;
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
           }
         }
-        // Create clean independent sandbox copy using current config (never mutating Production timer)
-        setSimulationState(prev => ({
-          ...createInitialPlantState(prev.config, false),
-          targetEnvironment: effectiveEnv,
-          isRunning: false,
-        }));
+
+        const baseSandbox: PlantSimulationState = restoredSandbox
+          ? { ...restoredSandbox, targetEnvironment: effectiveEnv, isRunning: false }
+          : {
+              ...createInitialPlantState(stateRef.current.config, false),
+              targetEnvironment: effectiveEnv,
+              isRunning: false,
+            };
+
+        // Enforce HISTORICAL date rule: strictly previous dates (< today)
+        if (effectiveEnv === 'HISTORICAL') {
+          const dateCheck = validateModeDate('HISTORICAL', baseSandbox.config.simulatedDate || '', todayStr);
+          if (!dateCheck.valid) {
+            baseSandbox.config = {
+              ...baseSandbox.config,
+              simulatedDate: yesterdayStr,
+            };
+          }
+        }
+        setSimulationState(baseSandbox);
       }
     } catch {
       // ignore
     }
   };
 
-  // 4 Designated Super-Admins: Sayandip Mallick, Nilesh Banik, Soumyajit Chakraborty, Chitrayan Biswas
+  // 4 Designated Super-Admins (supports all 4 @students.iiests.ac.in emails, original emails, and badges)
   const isAdmin = useMemo(() => {
     if (!authSession.isAuthenticated || !authSession.operator) return false;
-    const op = authSession.operator;
-    if (op.role === 'SYSTEM_ADMIN') return true;
-    const badge = op.badgeId?.toUpperCase().trim();
-    const email = op.email?.toLowerCase().trim();
-    return (
-      badge === 'CHIEF-ENG-01' ||
-      badge === '2023MEB003' ||
-      badge === '2023MEB015' ||
-      badge === '2023MEB019' ||
-      email === 'sayandipmallickclassf@gmail.com' ||
-      email === 'rumapolosaha@gmail.com' ||
-      email === 'nilesh.banik@mech.iiests.ac.in' ||
-      email === 'soumyajit.chakraborty@mech.iiests.ac.in' ||
-      email === 'chitrayan.biswas@mech.iiests.ac.in'
-    );
+    return isDesignatedAdminUser(authSession.operator);
   }, [authSession]);
 
+  const isSayandip = useMemo(() => {
+    if (!authSession.isAuthenticated || !authSession.operator) return false;
+    return isSayandipUser(authSession.operator);
+  }, [authSession]);
+
+  const modePermissions = useMemo(
+    () => getModePermissions(authSession.environment, isAdmin),
+    [authSession.environment, isAdmin]
+  );
+
   // Permissions & Access Controls:
-  // 1. Finance & ERP: Only Admins AND the operator in charge of MRP/ERP (Plant Supervisor)
   const canAccessFinance = useMemo(() => {
     if (isAdmin) return true;
     const role = authSession.operator?.role;
@@ -516,15 +650,19 @@ export default function App() {
     );
   }, [isAdmin, authSession.operator]);
 
-  // 2. Simulation Time-Warp Controls: Only Admins can advance day, jump to lunch, or fast forward
-  const canControlSimulationTime = isAdmin;
+  // Simulation Time-Warp Controls: Admin-only in Production; operators have full control in Simulation & Historical
+  const canControlSimulationTime = isAdmin || authSession.environment !== 'PRODUCTION';
 
-  // 3. Employee Roster Management: Only Admins can add or edit employee records
+  // Employee Roster Management: Only Admins can add or edit employee records
   const canManageEmployees = isAdmin;
 
   const lastLocalMutationRef = useRef<number>(0);
 
-  const flushStateToStorage = (nextState: PlantSimulationState, forceServerSync: boolean = true) => {
+  const flushStateToStorage = (
+    nextState: PlantSimulationState,
+    forceServerSync: boolean = true,
+    syncOptions?: { bumpVersion?: boolean; broadcastReason?: string }
+  ) => {
     if (!authSession.isAuthenticated || !nextState) return;
     const activeOrg = authSession.operator?.organisationId || 'iiests-mech';
     const nowWall = Date.now();
@@ -532,25 +670,31 @@ export default function App() {
 
     if (!canPersistToProductionStore(authSession.environment, nextState?.targetEnvironment)) {
       const sandboxKey = resolveEnvironmentStorageKey(authSession.environment, activeOrg);
+      const sandboxPayload: PlantSimulationState = {
+        ...nextState,
+        targetEnvironment: authSession.environment,
+        _savedWallTime: nowWall,
+      };
       try {
-        localStorage.setItem(
-          sandboxKey,
-          JSON.stringify({
-            ...nextState,
-            targetEnvironment: authSession.environment,
-            _savedWallTime: nowWall,
-          })
-        );
+        localStorage.setItem(sandboxKey, JSON.stringify(sandboxPayload));
       } catch {
         // ignore
+      }
+      if (forceServerSync) {
+        apiClient.saveModeState(activeOrg, authSession.environment, sandboxPayload).catch(() => {});
       }
       return;
     }
 
     try {
+      const todayStr = getTodayCalendarDateString();
       const prodSnapshot: PlantSimulationState = {
         ...nextState,
         targetEnvironment: 'PRODUCTION',
+        config: {
+          ...nextState.config,
+          simulatedDate: todayStr,
+        },
         _savedWallTime: nowWall,
       };
       localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodSnapshot));
@@ -558,34 +702,48 @@ export default function App() {
       localStorage.setItem('aerotwin_plant_config', JSON.stringify(prodSnapshot.config));
       localStorage.setItem(`aerotwin_tenant_state_${activeOrg}`, JSON.stringify(prodSnapshot));
       if (forceServerSync) {
-        apiClient.saveTenantState(activeOrg, prodSnapshot).catch(() => {});
+        apiClient.saveModeState(activeOrg, 'PRODUCTION', prodSnapshot, syncOptions).catch(() => {});
       }
     } catch {
       // ignore
     }
   };
 
-  // Continuous periodic flush while running (eliminates 2s debounce starvation from 100ms tick loop)
+  // Bank-grade active session elapsed timer
+  useEffect(() => {
+    if (!authSession.isAuthenticated) return;
+    const interval = setInterval(() => {
+      setSessionElapsedSec(Math.max(0, Math.floor((Date.now() - (authSession.loginTimestamp || Date.now())) / 1000)));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [authSession.isAuthenticated, authSession.loginTimestamp]);
+
+  // Continuous periodic flush while running
+  // In Production, only Admins flush routine simulation ticks to avoid non-admin devices overwriting authoritative clock
   useEffect(() => {
     if (!authSession.isAuthenticated || !simulationState.isRunning) return;
+    const isProd = authSession.environment === 'PRODUCTION';
+    if (isProd && !isAdmin) return;
     const flushInterval = setInterval(() => {
       flushStateToStorage(stateRef.current, true);
-    }, 2500);
+    }, 3000);
     return () => clearInterval(flushInterval);
   }, [
     authSession.isAuthenticated,
     authSession.environment,
     authSession.operator?.organisationId,
     simulationState.isRunning,
+    isAdmin,
   ]);
 
   // Immediate/short-debounce persistence when paused or discrete shift state changes
   useEffect(() => {
     if (!authSession.isAuthenticated) return;
     if (simulationState.isRunning) return;
+    if (authSession.environment === 'PRODUCTION' && !isAdmin) return;
     const timer = setTimeout(() => {
       flushStateToStorage(stateRef.current, true);
-    }, 350);
+    }, 450);
     return () => clearTimeout(timer);
   }, [
     authSession.isAuthenticated,
@@ -599,6 +757,7 @@ export default function App() {
     simulationState.config.arrearsUnits,
     simulationState.completedCount,
     simulationState.rejectedCount,
+    isAdmin,
   ]);
 
   const handleSignOut = () => {
@@ -606,22 +765,23 @@ export default function App() {
     try {
       const stateWithWall = { ...simulationState, _savedWallTime: Date.now() };
       if (canPersistToProductionStore(authSession.environment, simulationState?.targetEnvironment)) {
-        const prodPayload = { ...stateWithWall, targetEnvironment: 'PRODUCTION' };
-        localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodPayload));
-        localStorage.setItem(`aerotwin_tenant_state_${activeOrg}`, JSON.stringify(prodPayload));
-        localStorage.setItem('aerotwin_last_saved_wall_time', String(Date.now()));
-        apiClient.saveTenantState(activeOrg, prodPayload);
+        if (isAdmin) {
+          const prodPayload = { ...stateWithWall, targetEnvironment: 'PRODUCTION' as TwinEnvironment };
+          localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodPayload));
+          localStorage.setItem(`aerotwin_tenant_state_${activeOrg}`, JSON.stringify(prodPayload));
+          localStorage.setItem('aerotwin_last_saved_wall_time', String(Date.now()));
+          apiClient.saveModeState(activeOrg, 'PRODUCTION', prodPayload).catch(() => {});
+        }
       } else {
-        // Sandbox isolation: persist ONLY to sandbox key; NEVER overwrite PRODUCTION state
-        localStorage.setItem(
-          resolveEnvironmentStorageKey(authSession.environment, activeOrg),
-          JSON.stringify({ ...stateWithWall, targetEnvironment: authSession.environment })
-        );
+        const sandboxPayload = { ...stateWithWall, targetEnvironment: authSession.environment };
+        localStorage.setItem(resolveEnvironmentStorageKey(authSession.environment, activeOrg), JSON.stringify(sandboxPayload));
+        apiClient.saveModeState(activeOrg, authSession.environment, sandboxPayload).catch(() => {});
       }
     } catch {
       // ignore
     }
 
+    apiClient.clearAuthToken();
     const unauth: AuthSession = {
       isAuthenticated: false,
       operator: authSession.operator,
@@ -630,6 +790,8 @@ export default function App() {
       loginTimestamp: 0,
     };
     setAuthSession(unauth);
+    setActiveViewMode('simevents_twin');
+    setClockSyncInfo({ synced: false, lastSyncWallMs: 0, stateVersion: 0 });
     try {
       sessionStorage.removeItem('digiTwin_auth_session');
       localStorage.removeItem('digiTwin_auth_session');
@@ -638,12 +800,57 @@ export default function App() {
     }
   };
 
-  // Handle parameter proposals from non-admin operators
-  const handleParameterApprovalRequest = async (changes: Partial<any>, titleOrReason?: string, descriptionText?: string) => {
+  // In-app Change Password Handler (persists salted scrypt hash directly via verified JWT)
+  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePwdStatus(null);
+    if (!changePwdForm.currentPassword || !changePwdForm.newPassword) {
+      setChangePwdStatus({ type: 'err', text: 'Please enter both your current password and new password.' });
+      return;
+    }
+    if (changePwdForm.newPassword.length < 6) {
+      setChangePwdStatus({ type: 'err', text: 'New password must be at least 6 characters.' });
+      return;
+    }
+    if (changePwdForm.newPassword !== changePwdForm.confirmNewPassword) {
+      setChangePwdStatus({ type: 'err', text: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setIsChangingPwd(true);
+    const res = await apiClient.changePassword(changePwdForm.currentPassword, changePwdForm.newPassword);
+    setIsChangingPwd(false);
+    if (res.success) {
+      setChangePwdStatus({ type: 'ok', text: res.message || 'Password updated and saved securely!' });
+      setChangePwdForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+      setTimeout(() => {
+        setIsChangePasswordOpen(false);
+        setChangePwdStatus(null);
+      }, 2200);
+    } else {
+      setChangePwdStatus({ type: 'err', text: res.error || 'Could not update password.' });
+    }
+  };
+
+  // Handle parameter / conveyor proposals from non-admin operators in Production
+  const handleParameterApprovalRequest = async (
+    changes: Partial<any>,
+    titleOrReason?: string,
+    descriptionText?: string,
+    category: ParameterChangeRequest['category'] = 'SHIFT_LOGISTICS'
+  ) => {
     const authorName = authSession.operator?.name || 'Plant Operator';
     const authorBadge = authSession.operator?.badgeId || 'ME-OPR';
-    const propTitle = titleOrReason || (changes ? `Parameter Adjustment: ${Object.keys(changes).join(', ')}` : 'Shift & Operational Adjustment');
-    const propDesc = descriptionText || titleOrReason || 'Proposed parameter updates submitted for administrator review and approval.';
+    const sanitizedChanges = sanitizeConfigProposal(changes || {});
+    const propTitle =
+      titleOrReason ||
+      (Object.keys(sanitizedChanges).length > 0
+        ? `Parameter Adjustment: ${Object.keys(sanitizedChanges).join(', ')}`
+        : 'Shift & Operational Adjustment');
+    const propDesc =
+      descriptionText ||
+      titleOrReason ||
+      'Proposed parameter updates submitted for administrator review and approval.';
 
     const res = await apiClient.submitChangeRequest({
       requestedByName: authorName,
@@ -654,21 +861,62 @@ export default function App() {
       requesterEmail: authSession.operator?.email || '',
       organisationId: authSession.operator?.organisationId || 'iiests-mech',
       organisationName: authSession.operator?.organisation || 'Mechanical Engg. Dept., IIESTS',
+      category,
       title: propTitle,
       description: propDesc,
       reason: propDesc,
-      proposedChanges: changes,
-      proposedConfigChanges: changes,
+      proposedChanges: sanitizedChanges,
+      proposedConfigChanges: sanitizedChanges,
     });
     if (res.success) {
-      setSweepToast('Proposal Submitted: Changes sent for System Administrator approval.');
+      setSweepToast('Proposal Submitted: Sent to System Administrators for approval.');
+      setTimeout(() => setSweepToast(null), 4500);
       loadChangeRequests();
     } else {
       setSweepToast(`Submission error: ${res.error || 'Failed to submit proposal'}`);
+      setTimeout(() => setSweepToast(null), 4500);
     }
   };
 
-  // Admin approves or rejects proposal
+  // Handle Custom Layout Proposal from non-admin operators in Production
+  const handleProposeCustomLayout = async (
+    blocks: CustomBlock[],
+    connections: CustomConnection[],
+    title: string,
+    description: string
+  ) => {
+    const authorName = authSession.operator?.name || 'Plant Operator';
+    const authorBadge = authSession.operator?.badgeId || 'ME-OPR';
+    const res = await apiClient.submitChangeRequest({
+      requestedByName: authorName,
+      requesterName: authorName,
+      requestedByBadge: authorBadge,
+      requesterBadge: authorBadge,
+      requestedByRole: authSession.operator?.role || 'PLANT_OPERATOR',
+      requesterEmail: authSession.operator?.email || '',
+      organisationId: authSession.operator?.organisationId || 'iiests-mech',
+      organisationName: authSession.operator?.organisation || 'Mechanical Engg. Dept., IIESTS',
+      category: 'CUSTOM_LAYOUT',
+      title,
+      description,
+      reason: description,
+      proposedChanges: { customLayoutBlockCount: blocks.length, customLayoutWireCount: connections.length },
+      proposedConfigChanges: {},
+      proposedLayout: { blocks, connections },
+    });
+    if (res.success) {
+      setSweepToast(
+        'Layout Proposal Submitted: Admin approval required in Production mode (stored entities remain preserved).'
+      );
+      setTimeout(() => setSweepToast(null), 5000);
+      loadChangeRequests();
+    } else {
+      setSweepToast(`Layout Proposal Error: ${res.error || 'Failed to submit proposal'}`);
+      setTimeout(() => setSweepToast(null), 4500);
+    }
+  };
+
+  // Admin approves or rejects proposal — commits & broadcasts immediately to Shift & Logistics and Physical Twin!
   const handleReviewProposal = async (requestId: string, approved: boolean) => {
     const targetReq = changeRequests.find(r => r.id === requestId);
     const res = await apiClient.reviewChangeRequest(
@@ -679,17 +927,57 @@ export default function App() {
     );
     if (!res.success) {
       setSweepToast(`Proposal Review Blocked: ${res.message || 'Admin authorization failed'}`);
+      setTimeout(() => setSweepToast(null), 4500);
       return;
     }
-    if (approved && targetReq) {
-      const changes = targetReq.proposedChanges || targetReq.proposedConfigChanges || {};
-      const next = updatePlantOperationalConfig(stateRef.current, changes);
-      setSimulationState(next);
-      flushStateToStorage(next, true);
-      setSweepToast(`Proposal Approved: Changes applied to ${authSession.operator.organisation} twin!`);
+    if (approved) {
+      let nextState = stateRef.current;
+      if (res.appliedState && res.appliedState.stations && res.appliedState.config) {
+        // Hydrate updated config & layout from authoritative server state while preserving any in-flight live entities
+        nextState = {
+          ...nextState,
+          config: {
+            ...nextState.config,
+            ...res.appliedState.config,
+            simulatedDate:
+              authSession.environment === 'PRODUCTION'
+                ? getTodayCalendarDateString()
+                : res.appliedState.config.simulatedDate || nextState.config.simulatedDate,
+          },
+          stations: res.appliedState.stations,
+          customConnections: res.appliedState.customConnections ?? nextState.customConnections,
+          customLayoutAppliedAt: res.appliedState.customLayoutAppliedAt ?? nextState.customLayoutAppliedAt,
+          customLayoutVersion: res.appliedState.customLayoutVersion ?? nextState.customLayoutVersion,
+          stateVersion: res.appliedState.stateVersion ?? (nextState.stateVersion || 0) + 1,
+          // Preserve live entities if current state already has them active
+          entities:
+            nextState.entities.length > 0 ? nextState.entities : res.appliedState.entities || [],
+        };
+      } else if (targetReq) {
+        if (targetReq.proposedLayout?.blocks?.length) {
+          nextState = applyCustomLayoutToPlantTwin(
+            nextState,
+            targetReq.proposedLayout.blocks,
+            targetReq.proposedLayout.connections || []
+          );
+        }
+        const rawChanges = targetReq.proposedChanges || targetReq.proposedConfigChanges || {};
+        const cleanChanges = sanitizeConfigProposal(rawChanges);
+        if (Object.keys(cleanChanges).length > 0) {
+          nextState = updatePlantOperationalConfig(nextState, cleanChanges);
+        }
+      }
+      setSimulationState(nextState);
+      flushStateToStorage(nextState, false);
+      setSweepToast(
+        targetReq?.category === 'CUSTOM_LAYOUT' || targetReq?.proposedLayout
+          ? 'Layout Proposal Approved & Applied to Physical Plant Twin (all stored entities preserved)!'
+          : `Proposal Approved & Applied to Shift & Logistics for ${authSession.operator.organisation}!`
+      );
     } else {
-      setSweepToast(`Proposal ${approved ? 'approved' : 'rejected'}.`);
+      setSweepToast('Proposal rejected.');
     }
+    setTimeout(() => setSweepToast(null), 4500);
     await loadChangeRequests();
   };
 
@@ -802,54 +1090,99 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  // Multi-Device Production Twin Sync: keeps devices synchronized without clobbering recent local edits
+  // Bank-Grade Multi-Device Live Production SSE Clock & State Synchronizer
+  // Guarantees every device logged into PRODUCTION sees the exact same timer and immediately receives approved Shift & Logistics / Layout updates
   useEffect(() => {
     if (!authSession.isAuthenticated || authSession.environment !== 'PRODUCTION') return;
     const orgId = authSession.operator?.organisationId || 'iiests-mech';
 
-    const syncInterval = setInterval(async () => {
-      if (Date.now() - lastLocalMutationRef.current < 3500) return;
-      try {
-        const remote = await apiClient.loadTenantState(orgId);
-        if (!remote || !isValidProductionSnapshot(remote)) return;
+    const unsubscribe = apiClient.subscribeProductionStateRealtime(orgId, (event) => {
+      if (!event) return;
+      const todayStr = getTodayCalendarDateString();
 
-        const curr = stateRef.current;
-        const remoteTs = Number(remote._serverSavedTimestamp || remote._savedWallTime || 0);
-        const localTs = Number(curr._serverSavedTimestamp || curr._savedWallTime || 0);
-        const remoteDay = Number(remote.config?.simulatedDayCount ?? 1);
-        const localDay = Number(curr.config?.simulatedDayCount ?? 1);
-
-        const remoteStartedWhileLocalIdle = remote.isRunning && !curr.isRunning && remoteTs > localTs + 500;
-        const remotePausedRemotely =
-          !remote.isRunning && curr.isRunning && remoteTs > lastLocalMutationRef.current + 3500;
-        const remoteAdvancedDay = remoteDay > localDay && remoteTs > localTs + 500;
-
-        if (remoteStartedWhileLocalIdle || remotePausedRemotely || remoteAdvancedDay) {
-          let updatedState: PlantSimulationState = {
-            ...remote,
-            isRunning: Boolean(remote.isRunning),
-            targetEnvironment: 'PRODUCTION',
-          };
-          if (updatedState.isRunning && remoteTs) {
-            const elapsed = Math.max(0, (Date.now() - remoteTs) / 1000);
-            if (elapsed > 0.5 && elapsed < 86400 * 7) {
-              const speed = remote.simulationSpeed || 1;
-              const simSecs = elapsed * speed;
-              const steps = 30;
-              const dt = simSecs / steps;
-              for (let i = 0; i < steps; i++) {
-                updatedState = tickSimulation(updatedState, dt);
-              }
-            }
-          }
-          setSimulationState(updatedState);
+      const clk = event.clockAnchor || event.clock;
+      if (event.type === 'PRODUCTION_CLOCK_SYNC' && clk) {
+        const srvNow = event.serverNowMs || clk.serverNowMs;
+        if (srvNow) {
+          serverTimeOffsetMsRef.current = srvNow - Date.now();
         }
-      } catch {
-        // ignore
-      }
-    }, 4000);
+        const computed = computeAuthoritativeClock(clk, Date.now() + serverTimeOffsetMsRef.current);
+        setClockSyncInfo({
+          synced: true,
+          lastSyncWallMs: Date.now(),
+          stateVersion: event.stateVersion ?? clk.stateVersion ?? 0,
+        });
 
-    return () => clearInterval(syncInterval);
+        setSimulationState((curr) => {
+          if (curr.targetEnvironment !== 'PRODUCTION') return curr;
+          const drift = Math.abs((curr.config?.simulatedSecondsOfDay ?? 0) - computed.simulatedSecondsOfDay);
+          const runningChanged = Boolean(curr.isRunning) !== Boolean(computed.isRunning);
+          const speedChanged = Number(curr.simulationSpeed || 1) !== Number(computed.simulationSpeed || 1);
+          const dayChanged = Number(curr.config?.simulatedDayCount || 1) !== Number(computed.simulatedDayCount || 1);
+          const dateMismatch = curr.config?.simulatedDate !== todayStr;
+
+          if (!runningChanged && !speedChanged && !dayChanged && !dateMismatch && drift <= 1.2) {
+            return curr;
+          }
+
+          return {
+            ...curr,
+            isRunning: computed.isRunning,
+            simulationSpeed: computed.simulationSpeed,
+            timeSeconds: computed.timeSeconds,
+            config: {
+              ...curr.config,
+              simulatedDate: todayStr,
+              simulatedDayCount: computed.simulatedDayCount,
+              simulatedSecondsOfDay: computed.simulatedSecondsOfDay,
+            },
+          };
+        });
+      } else if (event.type === 'PRODUCTION_STATE_UPDATE' && event.state) {
+        const remote = event.state;
+        const incomingVersion = Number(remote.stateVersion || 0);
+        setClockSyncInfo((prev) => ({
+          synced: true,
+          lastSyncWallMs: Date.now(),
+          stateVersion: Math.max(prev.stateVersion, incomingVersion),
+        }));
+
+        setSimulationState((curr) => {
+          if (curr.targetEnvironment !== 'PRODUCTION') return curr;
+          // Apply authoritative config, stations, customConnections, and clock status immediately
+          const isResetEvent = event.reason === 'RESET';
+          const nextState: PlantSimulationState = {
+            ...curr,
+            ...remote,
+            targetEnvironment: 'PRODUCTION',
+            config: {
+              ...curr.config,
+              ...(remote.config || {}),
+              simulatedDate: todayStr,
+            },
+            stations: remote.stations || curr.stations,
+            customConnections: remote.customConnections ?? curr.customConnections,
+            entities: isResetEvent
+              ? remote.entities || []
+              : curr.entities.length > 0 && (!remote.entities || remote.entities.length === 0)
+              ? curr.entities
+              : remote.entities || curr.entities,
+            stateVersion: incomingVersion || (curr.stateVersion || 0) + 1,
+          };
+          return nextState;
+        });
+
+        if (event.reason === 'PROPOSAL_APPROVED') {
+          setSweepToast('Live Sync: Approved Shift & Logistics / Layout change applied across all terminals!');
+          setTimeout(() => setSweepToast(null), 4000);
+          loadChangeRequests();
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [authSession.isAuthenticated, authSession.environment, authSession.operator?.organisationId]);
 
   // Centralized confirmed action executor: calls server-authoritative API with live client snapshot
@@ -1088,10 +1421,37 @@ export default function App() {
   };
 
   const handleSpeedChange = (speed: number) => {
-    setSimulationState(prev => ({ ...prev, simulationSpeed: speed }));
+    if (!modePermissions.canChangeSpeed) {
+      setSweepToast(
+        'Action Blocked: Changing simulation speed is restricted to System Administrators in Live Production mode.'
+      );
+      setTimeout(() => setSweepToast(null), 4000);
+      return;
+    }
+    const next: PlantSimulationState = { ...stateRef.current, simulationSpeed: speed };
+    setSimulationState(next);
+    if (authSession.environment === 'PRODUCTION' && isAdmin) {
+      const orgId = authSession.operator?.organisationId || 'iiests-mech';
+      apiClient
+        .controlProductionTwin('SET_SPEED', orgId, authSession.operator?.email, authSession.operator?.badgeId, {
+          speed,
+          currentState: next,
+          operatorName: authSession.operator?.name,
+        })
+        .catch(() => {});
+    } else {
+      flushStateToStorage(next, true);
+    }
   };
 
   const handleStep = () => {
+    if (!modePermissions.canStep) {
+      setSweepToast(
+        'Action Blocked: Step Forward (+1s) is restricted to System Administrators in Live Production mode.'
+      );
+      setTimeout(() => setSweepToast(null), 4000);
+      return;
+    }
     setSimulationState(prev => tickSimulation({ ...prev, isRunning: true }, 1.0));
   };
 
@@ -1288,10 +1648,11 @@ ${settlementNote}
   ).length;
 
   const handleSaveConfig = (partial: any) => {
-    const next = updatePlantOperationalConfig(stateRef.current, partial);
+    const clean = sanitizeConfigProposal(partial || {});
+    const next = updatePlantOperationalConfig(stateRef.current, clean);
     setSimulationState(next);
-    flushStateToStorage(next, true);
-    setSweepToast('✅ Operational parameters saved and synced to server.');
+    flushStateToStorage(next, true, { bumpVersion: true, broadcastReason: 'CONFIG_SAVED' });
+    setSweepToast('✅ Operational parameters saved and synced across terminals.');
     setTimeout(() => setSweepToast(null), 3500);
   };
 
@@ -1344,21 +1705,52 @@ ${settlementNote}
   };
 
   const handleDateChange = (newDate: string) => {
-    if (newDate) {
-      const next = updateSimulationDate(stateRef.current, newDate);
-      setSimulationState(next);
-      flushStateToStorage(next, true);
+    if (!newDate) return;
+    const todayStr = getTodayCalendarDateString();
+    const check = validateModeDate(authSession.environment, newDate, todayStr);
+    if (!check.valid) {
+      setSweepToast(check.reason || 'Date selection not permitted in this mode.');
+      setTimeout(() => setSweepToast(null), 4000);
+      return;
     }
+    const next = updateSimulationDate(stateRef.current, check.effectiveDate);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleSetConveyorMode = (mode: 'STEADY_CONTINUOUS_FLOW' | 'DEMAND_PULL') => {
+    if (!modePermissions.canDirectChangeConveyor) {
+      const label = mode === 'STEADY_CONTINUOUS_FLOW' ? 'Steady Continuous Flow' : 'Demand Pull (JIT)';
+      handleParameterApprovalRequest(
+        { conveyorDispatchMode: mode },
+        `Conveyor Dispatch Mode Change → ${label}`,
+        `Operator requested switching live Production conveyor dispatch mode to ${label}.`,
+        'CONVEYOR_DISPATCH'
+      );
+      return;
+    }
     handleSaveConfig({ conveyorDispatchMode: mode });
   };
 
   const handleApplyCustomLayout = (blocks: CustomBlock[], connections: CustomConnection[]) => {
+    if (!modePermissions.canDirectApplyLayout) {
+      handleProposeCustomLayout(
+        blocks,
+        connections,
+        `Custom Plant Layout Proposal (${blocks.length} Blocks, ${connections.length} Wires)`,
+        'Proposed layout modification in Live Production mode. Stored entities remain preserved once approved.'
+      );
+      return;
+    }
     const next = applyCustomLayoutToPlantTwin(stateRef.current, blocks, connections);
     setSimulationState(next);
-    flushStateToStorage(next, true);
+    flushStateToStorage(next, true, { bumpVersion: true, broadcastReason: 'LAYOUT_APPLIED' });
+    setSweepToast(
+      authSession.environment === 'PRODUCTION'
+        ? `Custom layout applied to Live Production Twin (${blocks.length} blocks) — stored entities preserved!`
+        : `Custom layout applied to ${authSession.environment} Physical Plant Twin (${blocks.length} blocks)!`
+    );
+    setTimeout(() => setSweepToast(null), 4500);
   };
 
   // If operator is not authenticated, render the industry-standard Operator Login Portal
@@ -1574,8 +1966,8 @@ ${settlementNote}
             )}
           </button>
 
-          {/* Operator Profile Chip & Sign Out */}
-          <div className="flex items-center gap-2 bg-slate-950/80 border border-slate-800 px-2 py-1 rounded-xl">
+          {/* Operator Profile Chip, Change Password & Sign Out */}
+          <div className="flex items-center gap-1.5 bg-slate-950/80 border border-slate-800 px-2 py-1 rounded-xl">
             <div className="flex items-center gap-1.5 text-xs">
               <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center text-white text-[10px] font-bold">
                 {authSession.operator.name.split(' ').map(n => n[0]).join('')}
@@ -1590,15 +1982,84 @@ ${settlementNote}
               </div>
             </div>
             <button
+              onClick={() => {
+                setChangePwdStatus(null);
+                setChangePwdForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+                setIsChangePasswordOpen(true);
+              }}
+              className="p-1 text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 rounded transition"
+              title="Change Account Password"
+              aria-label="Change Password"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
+            <button
               onClick={handleSignOut}
               className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded transition"
               title="Sign Out of DigiTwin Operator Portal"
+              aria-label="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </header>
+
+      {/* Bank-Grade Synchronized Session & Authoritative Clock Strip */}
+      <div className="bg-slate-950/95 border-b border-slate-800/90 px-3 sm:px-4 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2 font-mono">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 text-slate-300">
+            <Radio
+              className={`w-3.5 h-3.5 ${
+                authSession.environment === 'PRODUCTION'
+                  ? 'text-emerald-400 animate-pulse'
+                  : authSession.environment === 'HISTORICAL'
+                  ? 'text-amber-400'
+                  : 'text-cyan-400'
+              }`}
+            />
+            <span className="font-bold text-white">
+              {authSession.environment === 'PRODUCTION'
+                ? 'LIVE PRODUCTION CLOCK (SYNCHRONIZED)'
+                : authSession.environment === 'HISTORICAL'
+                ? 'HISTORICAL REPLAY DB (PAST DATES ONLY)'
+                : 'SIMULATION SANDBOX DB (ANY DATE)'}
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300 font-bold">
+            {clockData.timeStr} • {simulationState.config.simulatedDate} • Day {simulationState.config.simulatedDayCount}
+          </span>
+          {authSession.environment === 'PRODUCTION' && (
+            <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-300">
+              {clockSyncInfo.synced ? 'SERVER TIME LOCKED' : 'SYNCING SERVER CLOCK...'} • {simulationState.simulationSpeed}x
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3 text-slate-400">
+          <span>
+            Session Active:{' '}
+            <strong className="text-slate-200">
+              {String(Math.floor(sessionElapsedSec / 60)).padStart(2, '0')}:
+              {String(sessionElapsedSec % 60).padStart(2, '0')}
+            </strong>
+          </span>
+          <span className="hidden md:inline">•</span>
+          <span className="hidden md:inline text-slate-400">
+            DB Partition: <strong className="text-cyan-300">{authSession.environment}_DB</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setChangePwdStatus(null);
+              setChangePwdForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+              setIsChangePasswordOpen(true);
+            }}
+            className="text-cyan-400 hover:text-cyan-300 underline font-sans text-[11px]"
+          >
+            Change Password
+          </button>
+        </div>
+      </div>
 
       {/* Firestore Spark Daily Quota Notice Banner */}
       {firebaseQuotaInfo.quotaExceeded && !quotaBannerDismissed && (
@@ -1739,7 +2200,10 @@ ${settlementNote}
         {activeViewMode === 'custom_builder' && (
           <CustomLayoutBuilder
             currentPlantSimulationState={simulationState}
+            environment={authSession.environment}
+            isAdmin={isAdmin}
             onApplyLayoutToPlantTwin={handleApplyCustomLayout}
+            onProposeLayoutChange={handleProposeCustomLayout}
             onSwitchToPhysicalTwinView={() => setActiveViewMode('simevents_twin')}
           />
         )}
@@ -1796,19 +2260,58 @@ ${settlementNote}
           <div className="space-y-4">
             {/* TIME NAVIGATION, DATE PICKER, SKIP HOURS & CONVEYOR MODE BAR */}
             <div className="bg-slate-900/95 border border-slate-800 p-3 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-3 text-xs">
-              {/* Starting Date Picker */}
-              <div className="flex items-center gap-2">
+              {/* Starting Date Picker (Mode-Specific Rules: Production Locked to Today, Historical Strictly Past, Simulation Unrestricted) */}
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Starting Date:</span>
                 </span>
-                <input
-                  type="date"
-                  value={simulationState.config.simulatedDate || '2026-11-13'}
-                  onChange={e => handleDateChange(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 hover:border-cyan-500 rounded-lg px-2.5 py-1 text-white font-mono text-xs font-bold focus:border-cyan-500 outline-none transition cursor-pointer"
-                  title="Change simulation date"
-                />
+                {authSession.environment === 'PRODUCTION' ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={getTodayCalendarDateString()}
+                      disabled
+                      readOnly
+                      aria-label="Live Production Date (Locked to Today)"
+                      className="bg-slate-950/70 border border-emerald-700/60 rounded-lg px-2.5 py-1 text-emerald-300 font-mono text-xs font-bold opacity-85 cursor-not-allowed"
+                      title="Production mode is strictly locked to today's calendar date"
+                    />
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" />
+                      Today Locked
+                    </span>
+                  </div>
+                ) : authSession.environment === 'HISTORICAL' ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={simulationState.config.simulatedDate || getYesterdayDateString(getTodayCalendarDateString())}
+                      max={getYesterdayDateString(getTodayCalendarDateString())}
+                      onChange={e => handleDateChange(e.target.value)}
+                      aria-label="Historical Simulation Date (Past Dates Only)"
+                      className="bg-slate-950 border border-amber-700 hover:border-amber-400 rounded-lg px-2.5 py-1 text-amber-200 font-mono text-xs font-bold focus:border-amber-400 outline-none transition cursor-pointer"
+                      title="Historical mode allows only dates strictly prior to today"
+                    />
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/70 border border-amber-700/60 text-amber-300">
+                      Past Dates Only
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={simulationState.config.simulatedDate || getTodayCalendarDateString()}
+                      onChange={e => handleDateChange(e.target.value)}
+                      aria-label="Simulation Date (Any Date)"
+                      className="bg-slate-950 border border-slate-700 hover:border-cyan-500 rounded-lg px-2.5 py-1 text-white font-mono text-xs font-bold focus:border-cyan-500 outline-none transition cursor-pointer"
+                      title="Simulation mode allows choosing any past, present, or future date"
+                    />
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/70 border border-cyan-700/60 text-cyan-300">
+                      Any Date
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Skip Hours Action Group */}
@@ -1852,16 +2355,21 @@ ${settlementNote}
               ) : (
                 <div className="flex items-center gap-2 px-2.5 py-1 bg-slate-950/80 border border-slate-800 rounded-lg text-[11px] font-mono text-slate-400">
                   <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Real-time Pace</span>
-                  <span className="text-[10px] text-amber-400 bg-amber-950/60 border border-amber-800 px-1.5 py-0.2 rounded font-sans">
-                    Fast-Forward Admin Only
+                  <span>Real-time Synchronized Pace</span>
+                  <span className="text-[10px] text-amber-400 bg-amber-950/60 border border-amber-800 px-1.5 py-0.5 rounded font-sans">
+                    Step / Speed / Fast-Forward Admin Only
                   </span>
                 </div>
               )}
 
               {/* Conveyor Dispatch Mode Toggle */}
-              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1">
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 flex-wrap">
                 <span className="text-[10px] text-slate-400 px-1.5 font-semibold uppercase">Conveyor Mode:</span>
+                {!modePermissions.canDirectChangeConveyor && (
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-700 flex items-center gap-0.5">
+                    <Lock className="w-2.5 h-2.5" /> Admin Permission
+                  </span>
+                )}
                 <button
                   onClick={() => handleSetConveyorMode('STEADY_CONTINUOUS_FLOW')}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
@@ -1869,7 +2377,11 @@ ${settlementNote}
                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Steady Continuous Flow: transports entity ahead of time so it arrives at CNC entrance right as CNC finishes"
+                  title={
+                    modePermissions.canDirectChangeConveyor
+                      ? 'Steady Continuous Flow: transports entity ahead of time so it arrives at CNC entrance right as CNC finishes'
+                      : 'Requires Admin Approval in Live Production mode — click to propose switch to Steady Continuous Flow'
+                  }
                 >
                   Steady Continuous Flow
                 </button>
@@ -1880,7 +2392,11 @@ ${settlementNote}
                       ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Demand Pull (JIT): dispatched from inventory only after CNC finishes previous workpiece"
+                  title={
+                    modePermissions.canDirectChangeConveyor
+                      ? 'Demand Pull (JIT): dispatched from inventory only after CNC finishes previous workpiece'
+                      : 'Requires Admin Approval in Live Production mode — click to propose switch to Demand Pull (JIT)'
+                  }
                 >
                   Demand Pull (JIT)
                 </button>
@@ -2732,13 +3248,144 @@ ${settlementNote}
         onTriggerRandomFailure={handleRandomizeFailure}
         onRepairAll={handleRepairAll}
         isAdmin={isAdmin}
+        environment={authSession.environment}
         onRequestApproval={handleParameterApprovalRequest}
       />
 
-      {/* Admin Governance & Parameter Change Proposals Modal */}
+      {/* In-App Change Password Modal (with Show/Hide Password Toggles) */}
+      {isChangePasswordOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl shadow-2xl p-6 text-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-cyan-950 border border-cyan-700 text-cyan-400">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Change Account Password</h3>
+                  <p className="text-[11px] text-slate-400">
+                    {authSession.operator.email} ({authSession.operator.badgeId})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChangePasswordOpen(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            {changePwdStatus && (
+              <div
+                className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                  changePwdStatus.type === 'ok'
+                    ? 'bg-emerald-950/70 border-emerald-600 text-emerald-200'
+                    : 'bg-rose-950/70 border-rose-600 text-rose-200'
+                }`}
+              >
+                {changePwdStatus.type === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                )}
+                <span>{changePwdStatus.text}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleChangePasswordSubmit} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300">Current Password *</label>
+                <div className="relative">
+                  <input
+                    type={showChangePwdFields.current ? 'text' : 'password'}
+                    value={changePwdForm.currentPassword}
+                    onChange={e => setChangePwdForm(f => ({ ...f, currentPassword: e.target.value }))}
+                    placeholder="Enter current password"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePwdFields(s => ({ ...s, current: !s.current }))}
+                    aria-label={showChangePwdFields.current ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showChangePwdFields.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300">New Password (min 6 chars) *</label>
+                <div className="relative">
+                  <input
+                    type={showChangePwdFields.next ? 'text' : 'password'}
+                    value={changePwdForm.newPassword}
+                    onChange={e => setChangePwdForm(f => ({ ...f, newPassword: e.target.value }))}
+                    placeholder="Enter new password"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePwdFields(s => ({ ...s, next: !s.next }))}
+                    aria-label={showChangePwdFields.next ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showChangePwdFields.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300">Confirm New Password *</label>
+                <div className="relative">
+                  <input
+                    type={showChangePwdFields.confirm ? 'text' : 'password'}
+                    value={changePwdForm.confirmNewPassword}
+                    onChange={e => setChangePwdForm(f => ({ ...f, confirmNewPassword: e.target.value }))}
+                    placeholder="Re-enter new password"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePwdFields(s => ({ ...s, confirm: !s.confirm }))}
+                    aria-label={showChangePwdFields.confirm ? 'Hide confirm new password' : 'Show confirm new password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showChangePwdFields.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsChangePasswordOpen(false)}
+                  className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isChangingPwd}
+                  className="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 disabled:opacity-50 text-white font-bold shadow"
+                >
+                  {isChangingPwd ? 'Updating...' : 'Save New Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Governance, Parameter Proposals & Audit Trail Modal */}
       {isApprovalsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-slate-900 border border-slate-700 w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col text-slate-100 overflow-hidden">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-3xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col text-slate-100 overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-indigo-600 rounded-xl text-white">
@@ -2746,10 +3393,11 @@ ${settlementNote}
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    Admin Governance & Parameter Proposals
+                    Admin Governance, Proposals & Audit Trail
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Active Profile: <strong className="text-slate-200">{authSession.operator.name}</strong> ({authSession.operator.badgeId}) • {isAdmin ? <span className="text-emerald-400 font-bold">Authorized Admin</span> : <span className="text-amber-400">Operator Access</span>}
+                    Active Profile: <strong className="text-slate-200">{authSession.operator.name}</strong> ({authSession.operator.badgeId}) •{' '}
+                    {isAdmin ? <span className="text-emerald-400 font-bold">Authorized Admin</span> : <span className="text-amber-400">Operator Access</span>}
                   </p>
                 </div>
               </div>
@@ -2761,107 +3409,166 @@ ${settlementNote}
               </button>
             </div>
 
+            {/* Modal Sub-Tabs */}
+            <div className="px-5 pt-3 bg-slate-950/50 border-b border-slate-800 flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setApprovalsModalTab('proposals')}
+                className={`px-3.5 py-2 rounded-t-lg font-bold flex items-center gap-1.5 border-b-2 transition ${
+                  approvalsModalTab === 'proposals'
+                    ? 'border-cyan-400 text-cyan-300 bg-slate-900'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Pending Proposals ({changeRequests.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setApprovalsModalTab('audit')}
+                className={`px-3.5 py-2 rounded-t-lg font-bold flex items-center gap-1.5 border-b-2 transition ${
+                  approvalsModalTab === 'audit'
+                    ? 'border-cyan-400 text-cyan-300 bg-slate-900'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <History className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Audit Trail {isSayandip ? '(Delete Enabled)' : ''}</span>
+              </button>
+            </div>
+
             <div className="p-5 overflow-y-auto space-y-4">
-              {/* 4 Designated Super-Admins Directory */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-cyan-400" />
-                    4 Designated System Administrators
-                  </span>
-                  <span className="text-[10px] font-mono text-cyan-400">Audit Trail Available in Admin Portal</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {DESIGNATED_ADMINS.map(admin => (
-                    <div key={admin.badgeId} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
-                      <div className="min-w-0 pr-2">
-                        <div className="font-bold text-white text-[11px] truncate">{admin.name}</div>
-                        <div className="text-[10px] text-slate-400 font-mono truncate">{admin.badgeId} • {admin.email}</div>
-                      </div>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700 font-mono font-bold shrink-0">
-                        ADMIN
+              {approvalsModalTab === 'proposals' ? (
+                <>
+                  {/* 4 Designated Super-Admins Directory */}
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-cyan-400" />
+                        4 Designated System Administrators
                       </span>
+                      <span className="text-[10px] font-mono text-cyan-400">JWT Verified Governance</span>
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pending Parameter Change Proposals List */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    Pending Proposals ({changeRequests.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length})
-                  </span>
-                  <button onClick={loadChangeRequests} className="text-cyan-400 hover:underline text-[11px]">
-                    Refresh
-                  </button>
-                </div>
-
-                {changeRequests.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length === 0 ? (
-                  <div className="py-8 text-center border border-dashed border-slate-800 rounded-xl text-slate-400 text-xs">
-                    <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-400 mb-2 opacity-80" />
-                    <p className="font-semibold text-slate-200">No Pending Parameter Change Proposals</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">
-                      When plant operators submit changes from Shift & Logistics, proposals will appear here for admin review.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {changeRequests
-                      .filter(r => r.status === 'PENDING_ADMIN_APPROVAL')
-                      .map(req => (
-                        <div
-                          key={req.id}
-                          className="p-3.5 rounded-xl bg-slate-950 border border-amber-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-white text-xs">{req.requesterName}</span>
-                              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300">
-                                {req.requesterBadge}
-                              </span>
-                              <span className="text-[10px] text-slate-500 font-mono">
-                                {new Date(req.createdAt || req.timestamp || Date.now()).toLocaleTimeString()}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-300 font-mono">
-                              Parameters: <strong className="text-cyan-300">{Object.keys(req.proposedChanges || req.proposedConfigChanges || {}).join(', ')}</strong>
-                            </div>
-                            {req.reason && (
-                              <div className="text-[10px] text-slate-400 italic">
-                                "{req.reason}"
-                              </div>
-                            )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {DESIGNATED_ADMINS.map(admin => (
+                        <div key={admin.badgeId} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
+                          <div className="min-w-0 pr-2">
+                            <div className="font-bold text-white text-[11px] truncate">{admin.name}</div>
+                            <div className="text-[10px] text-cyan-300 font-mono truncate">{admin.email}</div>
+                            <div className="text-[9px] text-slate-400 font-mono truncate">{admin.badgeId}</div>
                           </div>
-
-                          {isAdmin ? (
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                onClick={() => handleReviewProposal(req.id, true)}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow transition"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Approve</span>
-                              </button>
-                              <button
-                                onClick={() => handleReviewProposal(req.id, false)}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs flex items-center gap-1 border border-rose-700 transition"
-                              >
-                                <XCircle className="w-3.5 h-3.5" />
-                                <span>Reject</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="text-[10px] text-amber-400 bg-amber-950/40 border border-amber-800 px-2.5 py-1 rounded-lg">
-                              Awaiting Super-Admin Approval
-                            </div>
-                          )}
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700 font-mono font-bold shrink-0">
+                            ADMIN
+                          </span>
                         </div>
                       ))}
+                    </div>
                   </div>
-                )}
-              </div>
+
+                  {/* Pending Parameter & Layout Change Proposals List */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        Pending Proposals ({changeRequests.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length})
+                      </span>
+                      <button onClick={loadChangeRequests} className="text-cyan-400 hover:underline text-[11px]">
+                        Refresh
+                      </button>
+                    </div>
+
+                    {changeRequests.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length === 0 ? (
+                      <div className="py-8 text-center border border-dashed border-slate-800 rounded-xl text-slate-400 text-xs">
+                        <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-400 mb-2 opacity-80" />
+                        <p className="font-semibold text-slate-200">No Pending Change Proposals</p>
+                        <p className="text-slate-500 text-[11px] mt-0.5">
+                          When operators propose changes to Shift & Logistics, Conveyor Mode, or Custom Layout in Production mode, they appear here.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {changeRequests
+                          .filter(r => r.status === 'PENDING_ADMIN_APPROVAL')
+                          .map(req => (
+                            <div
+                              key={req.id}
+                              className="p-3.5 rounded-xl bg-slate-950 border border-amber-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-white text-xs">{req.requesterName}</span>
+                                  <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300">
+                                    {req.requesterBadge}
+                                  </span>
+                                  {req.category && (
+                                    <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700">
+                                      {req.category}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] text-slate-500 font-mono">
+                                    {new Date(req.createdAt || req.timestamp || Date.now()).toLocaleTimeString()}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-300 font-mono">
+                                  {req.category === 'CUSTOM_LAYOUT' || req.proposedLayout ? (
+                                    <span>
+                                      Layout Update:{' '}
+                                      <strong className="text-cyan-300">
+                                        {req.proposedLayout?.blocks?.length || 0} blocks, {req.proposedLayout?.connections?.length || 0} wires
+                                      </strong>{' '}
+                                      (entities preserved)
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      Parameters:{' '}
+                                      <strong className="text-cyan-300">
+                                        {Object.keys(req.proposedChanges || req.proposedConfigChanges || {}).join(', ') || req.title}
+                                      </strong>
+                                    </span>
+                                  )}
+                                </div>
+                                {(req.reason || req.description) && (
+                                  <div className="text-[10px] text-slate-400 italic">
+                                    "{req.reason || req.description}"
+                                  </div>
+                                )}
+                              </div>
+
+                              {isAdmin ? (
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    onClick={() => handleReviewProposal(req.id, true)}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow transition"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Approve & Apply</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleReviewProposal(req.id, false)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs flex items-center gap-1 border border-rose-700 transition"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="text-[10px] text-amber-400 bg-amber-950/40 border border-amber-800 px-2.5 py-1 rounded-lg">
+                                  Awaiting Super-Admin Approval
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <AuditTrailView
+                  title="System Governance & Asset Audit Trail"
+                  exportedBy={authSession.operator.email}
+                  canDelete={isSayandip}
+                />
+              )}
             </div>
           </div>
         </div>

@@ -43,6 +43,8 @@ import {
   DESIGNATED_ADMINS,
   ParameterChangeRequest,
   PRECONFIGURED_OPERATORS,
+  isSayandipUser,
+  isDesignatedAdminUser,
 } from '../types/auth';
 import { apiClient } from '../services/apiClient';
 import { signInWithGoogle } from '../services/firebaseClient';
@@ -51,7 +53,12 @@ import { exportDailyShiftReportToPdf } from '../utils/auditPdfExport';
 import { getShiftTimingDetails } from '../utils/shiftTime';
 
 interface OperatorLoginPortalProps {
-  onLogin: (operator: OperatorProfile, environment: TwinEnvironment, organisation: OrganisationRecord) => void;
+  onLogin: (
+    operator: OperatorProfile,
+    environment: TwinEnvironment,
+    organisation: OrganisationRecord,
+    sessionToken?: string
+  ) => void;
   defaultOrganisation?: string;
 }
 
@@ -88,6 +95,8 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
   const [signupSuccessMsg, setSignupSuccessMsg] = useState<string | null>(null);
   const [signupErrorMsg, setSignupErrorMsg] = useState<string | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false);
 
   // Forgot Password state
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
@@ -96,9 +105,13 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
     newPassword: '',
     confirmNewPassword: '',
   });
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showForgotConfirmPassword, setShowForgotConfirmPassword] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
+  const [showAdminPasscode, setShowAdminPasscode] = useState(false);
+  const [isAuthenticatingAdmin, setIsAuthenticatingAdmin] = useState(false);
 
   // Real-Time Live Physical Asset Telemetry Status (Public for Login Portal)
   const [liveStatus, setLiveStatus] = useState<{
@@ -267,49 +280,64 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
     };
   }, [authenticatedAdmin, selectedOrgId]);
 
-  // Authenticated Admin Login Handler
+  // Authenticated Admin Login Handler (Verifies credentials via server JWT endpoint)
   const handleAdminAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminLoginError(null);
     setAdminActionMsg(null);
 
-    const badgeOrEmail = adminAuthInput.badgeOrEmail.trim().toUpperCase();
-    const emailLower = adminAuthInput.badgeOrEmail.trim().toLowerCase();
-    const pass = adminAuthInput.passcode.trim();
+    const identifier = adminAuthInput.badgeOrEmail.trim();
+    const pass = adminAuthInput.passcode;
 
-    const matchedAdmin = DESIGNATED_ADMINS.find(
-      (a) =>
-        a.badgeId.toUpperCase() === badgeOrEmail ||
-        a.email.toLowerCase() === emailLower ||
-        a.rollNumber.toUpperCase() === badgeOrEmail
-    );
+    if (!identifier || !pass) {
+      setAdminLoginError('Please enter your Administrator Email / Badge ID and Passcode.');
+      return;
+    }
 
-    if (!matchedAdmin) {
-      setAdminLoginError(
-        'ACCESS DENIED: Not recognized as one of the 4 Designated System Administrators (Sayandip Mallick, Nilesh Banik, Soumyajit Chakraborty, Chitrayan Biswas).'
+    setIsAuthenticatingAdmin(true);
+    try {
+      const res = await apiClient.login(identifier, pass);
+      setIsAuthenticatingAdmin(false);
+
+      if (!res.success || !res.operator) {
+        setAdminLoginError(res.error || 'Invalid Administrator credentials or passcode.');
+        return;
+      }
+
+      if (!isDesignatedAdminUser(res.operator)) {
+        apiClient.clearAuthToken();
+        setAdminLoginError(
+          'ACCESS DENIED: This account is not one of the 4 Designated System Administrators (Sayandip Mallick, Nilesh Banik, Soumyajit Chakraborty, Chitrayan Biswas).'
+        );
+        return;
+      }
+
+      const opEmail = (res.operator.email || '').toLowerCase();
+      const matchedMeta = DESIGNATED_ADMINS.find(
+        (a) =>
+          a.badgeId.toUpperCase() === res.operator!.badgeId.toUpperCase() ||
+          a.email.toLowerCase() === opEmail ||
+          (a.alternateEmails || []).some((em) => em.toLowerCase() === opEmail)
       );
-      return;
+
+      setAuthenticatedAdmin({
+        name: res.operator.name,
+        badgeId: res.operator.badgeId,
+        email: res.operator.email || matchedMeta?.email || '',
+        roleTitle: matchedMeta?.roleTitle || res.operator.department || 'System Administrator',
+      });
+      setAdminLoginError(null);
+      await loadPendingUsers(res.operator.badgeId);
+      await loadChangeRequests();
+      await loadAdminAuditLogs();
+    } catch (err: any) {
+      setIsAuthenticatingAdmin(false);
+      setAdminLoginError(err?.message || 'Server error verifying administrator credentials.');
     }
-
-    // Verify admin passcode: admin123, rollNumber, or badgeId
-    const isPassValid =
-      pass === 'admin123' ||
-      pass.toUpperCase() === matchedAdmin.badgeId.toUpperCase() ||
-      pass.toUpperCase() === matchedAdmin.rollNumber.toUpperCase() ||
-      (matchedAdmin.badgeId === 'CHIEF-ENG-01' && pass === 'admin123');
-
-    if (!isPassValid) {
-      setAdminLoginError('Invalid Administrator Passcode / Security Token.');
-      return;
-    }
-
-    setAuthenticatedAdmin(matchedAdmin);
-    setAdminLoginError(null);
-    await loadPendingUsers(matchedAdmin.badgeId);
-    await loadChangeRequests();
   };
 
   const handleAdminSignOut = () => {
+    apiClient.clearAuthToken();
     setAuthenticatedAdmin(null);
     setAdminAuthInput({ badgeOrEmail: '', passcode: '' });
     setPendingUsers([]);
@@ -439,7 +467,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
           status: 'VERIFIED',
           createdAt: new Date().toISOString(),
         };
-        onLogin(res.operator, environment, org);
+        onLogin(res.operator, environment, org, res.sessionToken);
       }
     } catch (err: any) {
       setIsSubmitting(false);
@@ -466,7 +494,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
           createdAt: new Date().toISOString(),
         };
         setIsSubmitting(false);
-        onLogin(res.operator, environment, org);
+        onLogin(res.operator, environment, org, res.sessionToken);
       } else {
         setIsSubmitting(false);
         setErrorMsg(`Google account (${gUser.email}) authenticated via Firebase. Account requires administrative approval or registration.`);
@@ -1010,6 +1038,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1249,26 +1278,46 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold text-slate-300">Password (min 6 chars) *</label>
-                    <input
-                      type="password"
-                      value={signupForm.password}
-                      onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                      placeholder="••••••••"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        type={showSignupPassword ? 'text' : 'password'}
+                        value={signupForm.password}
+                        onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
+                        placeholder="••••••••"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPassword(v => !v)}
+                        aria-label={showSignupPassword ? 'Hide signup password' : 'Show signup password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
+                      >
+                        {showSignupPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold text-slate-300">Confirm Password *</label>
-                    <input
-                      type="password"
-                      value={signupForm.confirmPassword}
-                      onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
-                      placeholder="••••••••"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        type={showSignupConfirmPassword ? 'text' : 'password'}
+                        value={signupForm.confirmPassword}
+                        onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
+                        placeholder="••••••••"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupConfirmPassword(v => !v)}
+                        aria-label={showSignupConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
+                      >
+                        {showSignupConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1346,13 +1395,13 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                     <form onSubmit={handleAdminAuthSubmit} className="space-y-3 pt-1">
                       <div className="space-y-1">
                         <label className="text-[11px] font-semibold text-slate-300">
-                          Admin Badge ID / Roll Number / Corporate Email
+                          Admin Email (@students.iiests.ac.in) / Badge ID / Roll Number
                         </label>
                         <input
                           type="text"
                           value={adminAuthInput.badgeOrEmail}
                           onChange={(e) => setAdminAuthInput({ ...adminAuthInput, badgeOrEmail: e.target.value })}
-                          placeholder="e.g. CHIEF-ENG-01, 2023MEB003, 2023MEB015, 2023MEB019"
+                          placeholder="e.g. 2023meb017.sayandip@students.iiests.ac.in or 2023MEB003"
                           className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
                           required
                         />
@@ -1362,22 +1411,33 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                         <label className="text-[11px] font-semibold text-slate-300">
                           Administrator Passcode / Secret PIN
                         </label>
-                        <input
-                          type="password"
-                          value={adminAuthInput.passcode}
-                          onChange={(e) => setAdminAuthInput({ ...adminAuthInput, passcode: e.target.value })}
-                          placeholder="Security Passcode"
-                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                          required
-                        />
+                        <div className="relative">
+                          <input
+                            type={showAdminPasscode ? 'text' : 'password'}
+                            value={adminAuthInput.passcode}
+                            onChange={(e) => setAdminAuthInput({ ...adminAuthInput, passcode: e.target.value })}
+                            placeholder="Security Passcode"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs text-white placeholder-slate-600 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminPasscode(v => !v)}
+                            aria-label={showAdminPasscode ? 'Hide admin passcode' : 'Show admin passcode'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
+                          >
+                            {showAdminPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
                       </div>
 
                       <button
                         type="submit"
-                        className="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 text-white shadow transition flex items-center justify-center gap-1.5"
+                        disabled={isAuthenticatingAdmin}
+                        className="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white shadow transition flex items-center justify-center gap-1.5"
                       >
                         <ShieldCheck className="w-4 h-4" />
-                        <span>Unlock Admin Governance</span>
+                        <span>{isAuthenticatingAdmin ? 'Verifying Server JWT...' : 'Unlock Admin Governance'}</span>
                       </button>
                     </form>
                   </div>
@@ -1399,6 +1459,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                               {admin.badgeId}
                             </span>
                           </div>
+                          <div className="text-[10px] text-cyan-300 font-mono truncate">{admin.email}</div>
                           <div className="text-[10px] text-slate-400">{admin.roleTitle}</div>
                         </div>
                       ))}
@@ -1526,11 +1587,24 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                                       </span>
                                     </div>
                                     <div className="text-[11px] text-slate-300">
-                                      Proposed: <strong className="text-cyan-300">{Object.keys(req.proposedChanges || req.proposedConfigChanges || {}).join(', ')}</strong>
+                                      {req.category === 'CUSTOM_LAYOUT' || req.proposedLayout ? (
+                                        <span>
+                                          <strong className="text-cyan-300">Custom Plant Layout Proposal:</strong>{' '}
+                                          {req.proposedLayout?.blocks?.length || 0} blocks,{' '}
+                                          {req.proposedLayout?.connections?.length || 0} wires (active entities preserved)
+                                        </span>
+                                      ) : (
+                                        <span>
+                                          Proposed:{' '}
+                                          <strong className="text-cyan-300">
+                                            {Object.keys(req.proposedChanges || req.proposedConfigChanges || {}).join(', ') || req.title}
+                                          </strong>
+                                        </span>
+                                      )}
                                     </div>
-                                    {req.reason && (
+                                    {(req.reason || req.description) && (
                                       <div className="text-[10px] text-slate-400 italic">
-                                        "{req.reason}"
+                                        "{req.reason || req.description}"
                                       </div>
                                     )}
                                   </div>
@@ -1590,7 +1664,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className="font-bold text-amber-300 text-xs">{req.userName}</span>
                                     <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300 border border-slate-700">
-                                      {req.userBadgeId}
+                                      {req.userBadge || req.userBadgeId || 'OPERATOR'}
                                     </span>
                                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800">
                                       RESET REQUESTED
@@ -1734,6 +1808,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                         onRefresh={loadAdminAuditLogs}
                         title="Admin Governance & Asset Control Audit Trail"
                         exportedBy={authenticatedAdmin.email}
+                        canDelete={isSayandipUser(authenticatedAdmin)}
                       />
                     </div>
                   )}
@@ -2004,26 +2079,46 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300">Proposed New Password (min 6 characters) *</label>
-                <input
-                  type="password"
-                  value={forgotInput.newPassword}
-                  onChange={(e) => setForgotInput({ ...forgotInput, newPassword: e.target.value })}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    type={showForgotPassword ? 'text' : 'password'}
+                    value={forgotInput.newPassword}
+                    onChange={(e) => setForgotInput({ ...forgotInput, newPassword: e.target.value })}
+                    placeholder="••••••••"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotPassword(v => !v)}
+                    aria-label={showForgotPassword ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
+                  >
+                    {showForgotPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300">Confirm Proposed Password *</label>
-                <input
-                  type="password"
-                  value={forgotInput.confirmNewPassword}
-                  onChange={(e) => setForgotInput({ ...forgotInput, confirmNewPassword: e.target.value })}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    type={showForgotConfirmPassword ? 'text' : 'password'}
+                    value={forgotInput.confirmNewPassword}
+                    onChange={(e) => setForgotInput({ ...forgotInput, confirmNewPassword: e.target.value })}
+                    placeholder="••••••••"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 pr-9 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotConfirmPassword(v => !v)}
+                    aria-label={showForgotConfirmPassword ? 'Hide confirm new password' : 'Show confirm new password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
+                  >
+                    {showForgotConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2">

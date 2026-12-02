@@ -1,11 +1,12 @@
 {
   "orgId": "iiests-mech",
   "targetEnvironment": "PRODUCTION",
+  "stateVersion": 3,
   "isRunning": false,
   "simulatedSeconds": 0,
   "activeOperatorName": "Plant Operator",
-  "lastSavedTimestamp": 1794582794838,
-  "lastSavedClock": "2026-11-13T15:13:14.838Z",
+  "lastSavedTimestamp": 1796249102678,
+  "lastSavedClock": "2026-12-02T22:05:02.678Z",
   "state": {
     "timeSeconds": 0,
     "isRunning": false,
@@ -2923,7 +2924,7 @@
       "shiftDurationHours": 8,
       "shiftStartHour": 8,
       "simulatedSecondsOfDay": 28800,
-      "simulatedDate": "2026-11-13",
+      "simulatedDate": "2026-12-02",
       "simulatedDayCount": 1,
       "timeScale": 1,
       "isShiftOpen": true,
@@ -3017,7 +3018,20 @@
     "itemLifecycleLedger": [],
     "faultIncidentHistory": [],
     "targetEnvironment": "PRODUCTION",
-    "_serverSavedTimestamp": 1794582794838,
-    "_savedWallTime": 1794582794838
+    "_serverSavedTimestamp": 1796249102678,
+    "_savedWallTime": 1796249102678,
+    "_serverSavedClock": "2026-12-02T21:18:30.092Z",
+    "stateVersion": 3,
+    "_serverClockAnchor": {
+      "wallTimeMs": 1796249101215,
+      "simulatedSecondsOfDay": 28800,
+      "timeSeconds": 0,
+      "isRunning": false,
+      "simulationSpeed": 1,
+      "simulatedDate": "2026-12-02",
+      "simulatedDayCount": 1,
+      "stateVersion": 3
+    },
+    "_serverNowMs": 1796249101215
   }
 }

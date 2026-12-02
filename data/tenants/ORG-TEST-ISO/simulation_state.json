@@ -1,0 +1,18 @@
+{
+  "orgId": "ORG-TEST-ISO",
+  "targetEnvironment": "SIMULATION",
+  "isRunning": false,
+  "simulatedSeconds": 0,
+  "activeOperatorName": "Plant Operator",
+  "lastSavedTimestamp": 1796246088678,
+  "lastSavedClock": "2026-12-02T21:14:48.678Z",
+  "state": {
+    "testMarker": "sim-isolated",
+    "targetEnvironment": "SIMULATION",
+    "config": {
+      "simulatedDate": "2028-01-15"
+    },
+    "_serverSavedTimestamp": 1796246088678,
+    "_savedWallTime": 1796246088678
+  }
+}

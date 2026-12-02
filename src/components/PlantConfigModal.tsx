@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PlantOperationalConfig } from '../types/factory';
+import { TwinEnvironment } from '../types/auth';
 import { parseTimeStringToHour } from '../simulation/plantEngine';
 import { formatHourOfDay } from '../utils/shiftTime';
+import { sanitizeConfigProposal } from '../utils/modeGovernance';
 import {
   Clock,
   Truck,
@@ -29,6 +31,7 @@ interface PlantConfigModalProps {
   onTriggerRandomFailure?: () => void;
   onRepairAll?: () => void;
   isAdmin?: boolean;
+  environment?: TwinEnvironment;
   onRequestApproval?: (proposal: Partial<PlantOperationalConfig>, title: string, description: string) => void;
 }
 
@@ -109,6 +112,7 @@ export function PlantConfigModal({
   onTriggerRandomFailure,
   onRepairAll,
   isAdmin = true,
+  environment = 'PRODUCTION',
   onRequestApproval,
 }: PlantConfigModalProps) {
   const [formData, setFormData] = useState<PlantOperationalConfig>(() => normalizePlantConfig(config));
@@ -116,7 +120,7 @@ export function PlantConfigModal({
 
   useEffect(() => {
     // Only hydrate form state when the modal transitions from closed -> open
-    // so 100ms live simulation ticks never overwrite admin edits in progress
+    // so 100ms live simulation ticks never overwrite edits in progress
     if (isOpen && !prevIsOpenRef.current) {
       setFormData(normalizePlantConfig(config));
     }
@@ -124,6 +128,8 @@ export function PlantConfigModal({
   }, [isOpen, config]);
 
   if (!isOpen) return null;
+
+  const canSaveDirectly = isAdmin || environment !== 'PRODUCTION';
 
   const handleApply = () => {
     // Explicitly synchronize arrivalHour for all trucks with their arrivalTimeStr
@@ -142,22 +148,32 @@ export function PlantConfigModal({
       },
     };
 
-    const syncedConfig: Partial<PlantOperationalConfig> = {
+    const sanitized = sanitizeConfigProposal({
       ...formData,
       trucks: syncedTrucks,
-    };
+    } as Record<string, any>) as Partial<PlantOperationalConfig>;
 
-    if (!isAdmin && onRequestApproval) {
+    if (!canSaveDirectly && onRequestApproval) {
+      // Compute changed fields for crystal-clear admin governance review
+      const diffOnly: Record<string, any> = {};
+      for (const [key, val] of Object.entries(sanitized)) {
+        const prevVal = (config as any)[key];
+        if (JSON.stringify(prevVal) !== JSON.stringify(val)) {
+          diffOnly[key] = val;
+        }
+      }
+      const payloadToPropose = Object.keys(diffOnly).length > 0 ? diffOnly : sanitized;
+      const changedSummary = Object.keys(payloadToPropose).slice(0, 6).join(', ');
       onRequestApproval(
-        syncedConfig,
-        'Operational Shift & Machining Parameters Proposal',
-        `Adjusted parameters: Shift ${formData.shiftDurationHours}h, Lathe ${formData.latheCycleTimeMinutes}m, Milling ${formData.millingCycleTimeMinutes}m, Shaping ${formData.shapingCycleTimeMinutes}m, Unloading: ${formData.unloadingMode}`
+        payloadToPropose,
+        'Operational Shift & Logistics Proposal',
+        `Updated (${changedSummary}): Shift ${formData.shiftDurationHours}h, Target ${formData.dailyTargetUnits}u, Lathe ${formData.latheCycleTimeMinutes}m, Milling ${formData.millingCycleTimeMinutes}m, Shaping ${formData.shapingCycleTimeMinutes}m, Unloading: ${formData.unloadingMode}`
       );
       onClose();
       return;
     }
 
-    onSaveConfig(syncedConfig);
+    onSaveConfig(sanitized);
     onClose();
   };
 
@@ -1732,13 +1748,17 @@ export function PlantConfigModal({
         {/* Modal Footer */}
         <div className="px-6 py-3.5 bg-slate-800/80 border-t border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-xs text-slate-400 flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${isAdmin ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+            <span className={`w-2 h-2 rounded-full ${canSaveDirectly ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
             <span>
               {isAdmin ? (
                 <strong className="text-emerald-300">Admin Authority: Changes apply directly to Digital Twin.</strong>
+              ) : canSaveDirectly ? (
+                <strong className="text-emerald-300">
+                  {environment === 'HISTORICAL' ? 'Historical Mode' : 'Simulation Sandbox'}: Changes apply directly to this mode&apos;s Digital Twin.
+                </strong>
               ) : (
                 <span className="text-amber-300">
-                  Parameter edits require verification by an Administrator (Nilesh, Soumyajit, Chitrayan, or Sayandip) before taking effect.
+                  Live Production edits require approval by an Administrator (Nilesh, Soumyajit, Chitrayan, or Sayandip) before taking effect.
                 </span>
               )}
             </span>
@@ -1754,12 +1774,12 @@ export function PlantConfigModal({
             <button
               onClick={handleApply}
               className={`px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-lg ${
-                isAdmin
+                canSaveDirectly
                   ? 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-cyan-900/40'
                   : 'bg-gradient-to-r from-amber-600 to-indigo-600 hover:from-amber-500 hover:to-indigo-500 text-white shadow-amber-900/40'
               }`}
             >
-              {isAdmin ? (
+              {canSaveDirectly ? (
                 <>
                   <Check className="w-4 h-4" />
                   <span>Apply Operational Parameters</span>

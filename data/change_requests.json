@@ -1,1 +1,162 @@
-[]
+[
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Vikram Verma",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "TASL-OPR-881",
+    "requesterName": "Vikram Verma",
+    "requesterBadge": "TASL-OPR-881",
+    "requesterEmail": "vikram.verma@tata-defense.in",
+    "organisationId": "tasl-aero",
+    "organisationName": "Tata Advanced Systems Aerospace Unit",
+    "title": "Conveyor Dispatch Mode Change → Demand Pull (JIT)",
+    "category": "CONVEYOR_DISPATCH",
+    "description": "Operator requested switching live Production conveyor dispatch mode to Demand Pull (JIT).",
+    "reason": "Operator requested switching live Production conveyor dispatch mode to Demand Pull (JIT).",
+    "proposedChanges": {
+      "conveyorDispatchMode": "DEMAND_PULL"
+    },
+    "proposedConfigChanges": {
+      "conveyorDispatchMode": "DEMAND_PULL"
+    },
+    "id": "pcr-mx6o7ggg-pucc",
+    "timestamp": 1796248882960,
+    "timestampStr": "10:01:22 PM",
+    "createdAt": "2026-12-02T22:01:22.981Z",
+    "status": "PENDING_ADMIN_APPROVAL"
+  },
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Vikram Verma",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "TASL-OPR-881",
+    "requesterName": "Vikram Verma",
+    "requesterBadge": "TASL-OPR-881",
+    "requesterEmail": "vikram.verma@tata-defense.in",
+    "organisationId": "tasl-aero",
+    "organisationName": "Tata Advanced Systems Aerospace Unit",
+    "title": "Conveyor Dispatch Mode Change → Demand Pull (JIT)",
+    "category": "CONVEYOR_DISPATCH",
+    "description": "Operator requested switching live Production conveyor dispatch mode to Demand Pull (JIT).",
+    "reason": "Operator requested switching live Production conveyor dispatch mode to Demand Pull (JIT).",
+    "proposedChanges": {
+      "conveyorDispatchMode": "DEMAND_PULL"
+    },
+    "proposedConfigChanges": {
+      "conveyorDispatchMode": "DEMAND_PULL"
+    },
+    "id": "pcr-mx6ni2s3-3eb5",
+    "timestamp": 1796247698835,
+    "timestampStr": "9:41:38 PM",
+    "createdAt": "2026-12-02T21:41:38.835Z",
+    "status": "PENDING_ADMIN_APPROVAL"
+  },
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Sayandip Mallick",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "CHIEF-ENG-01",
+    "requesterName": "Sayandip Mallick",
+    "requesterBadge": "CHIEF-ENG-01",
+    "organisationId": "iiests-mech",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "title": "Restore defaults",
+    "category": "SHIFT_LOGISTICS",
+    "description": "Restore default shift & target after verification",
+    "reason": "Restore default shift & target after verification",
+    "proposedChanges": {
+      "dailyTargetUnits": 120,
+      "shiftDurationHours": 8
+    },
+    "proposedConfigChanges": {
+      "dailyTargetUnits": 120,
+      "shiftDurationHours": 8
+    },
+    "id": "pcr-mx6mob95-1kju",
+    "timestamp": 1796246310137,
+    "timestampStr": "9:18:30 PM",
+    "createdAt": "2026-12-02T21:18:30.137Z",
+    "status": "APPROVED",
+    "reviewedByAdmin": "2023meb017.sayandip@students.iiests.ac.in",
+    "reviewedAt": "2026-12-02T21:18:30.146Z",
+    "appliedAt": "2026-12-02T21:18:30.149Z"
+  },
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Arjun Sen",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "ME-OPR-4412",
+    "requesterName": "Arjun Sen",
+    "requesterBadge": "ME-OPR-4412",
+    "organisationId": "iiests-mech",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "title": "Test Shift Target Update",
+    "category": "SHIFT_LOGISTICS",
+    "description": "Verify approved Shift & Logistics update commits live",
+    "reason": "Verify approved Shift & Logistics update commits live",
+    "proposedChanges": {
+      "dailyTargetUnits": 145,
+      "shiftDurationHours": 9
+    },
+    "proposedConfigChanges": {
+      "dailyTargetUnits": 145,
+      "shiftDurationHours": 9
+    },
+    "id": "pcr-mx6mob7i-ow5i",
+    "timestamp": 1796246310078,
+    "timestampStr": "9:18:30 PM",
+    "createdAt": "2026-12-02T21:18:30.078Z",
+    "status": "APPROVED",
+    "reviewedByAdmin": "2023meb017.sayandip@students.iiests.ac.in",
+    "reviewedAt": "2026-12-02T21:18:30.087Z",
+    "appliedAt": "2026-12-02T21:18:30.090Z"
+  },
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Arjun Sen",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "ME-OPR-4412",
+    "requesterName": "Arjun Sen",
+    "requesterBadge": "ME-OPR-4412",
+    "organisationId": "iiests-mech",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "title": "Test Shift Target Update",
+    "category": "SHIFT_LOGISTICS",
+    "description": "Verify approved Shift & Logistics update commits live",
+    "reason": "Verify approved Shift & Logistics update commits live",
+    "proposedChanges": {
+      "dailyTargetUnits": 145,
+      "shiftDurationHours": 9
+    },
+    "proposedConfigChanges": {
+      "dailyTargetUnits": 145,
+      "shiftDurationHours": 9
+    },
+    "id": "pcr-mx6mmobp-z9ng",
+    "timestamp": 1796246233765,
+    "timestampStr": "9:17:13 PM",
+    "createdAt": "2026-12-02T21:17:13.765Z",
+    "status": "PENDING_ADMIN_APPROVAL"
+  },
+  {
+    "requestedByUserId": "emp-operator",
+    "requestedByName": "Plant Operator",
+    "requestedByRole": "PLANT_OPERATOR",
+    "requestedByBadge": "ME-OPR",
+    "requesterName": "Plant Operator",
+    "requesterBadge": "ME-OPR",
+    "organisationId": "iiests-mech",
+    "organisationName": "Mechanical Engg. Dept., IIESTS",
+    "title": "Test Shift Target Update",
+    "category": "SHIFT_LOGISTICS",
+    "description": "Verify approved Shift & Logistics update commits live",
+    "reason": "Verify approved Shift & Logistics update commits live",
+    "proposedChanges": {},
+    "proposedConfigChanges": {},
+    "id": "pcr-mx6mlfvl-0cab",
+    "timestamp": 1796246176161,
+    "timestampStr": "9:16:16 PM",
+    "createdAt": "2026-12-02T21:16:16.161Z",
+    "status": "PENDING_ADMIN_APPROVAL"
+  }
+]

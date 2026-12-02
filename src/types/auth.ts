@@ -15,6 +15,7 @@ export type UserApprovalStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 export interface UserAccount {
   id: string;
   email: string;
+  alternateEmails?: string[];
   password?: string;
   name: string;
   badgeId: string;
@@ -45,6 +46,7 @@ export interface OrganisationRecord {
 export interface OperatorProfile {
   id: string;
   email?: string;
+  alternateEmails?: string[];
   name: string;
   badgeId: string;
   role: OperatorRole;
@@ -76,8 +78,10 @@ export interface AdminRecord {
   rollNumber: string;
   badgeId: string;
   email: string;
+  alternateEmails?: string[];
   roleTitle: string;
   canEditAnything: true;
+  canDeleteAuditLogs?: boolean;
 }
 
 export const DESIGNATED_ADMINS: AdminRecord[] = [
@@ -87,15 +91,18 @@ export const DESIGNATED_ADMINS: AdminRecord[] = [
     rollNumber: '2023MEB017',
     badgeId: 'CHIEF-ENG-01',
     email: 'sayandipmallickclassf@gmail.com',
+    alternateEmails: ['2023meb017.sayandip@students.iiests.ac.in'],
     roleTitle: 'Chief Engineer & Lead System Administrator',
     canEditAnything: true,
+    canDeleteAuditLogs: true,
   },
   {
     id: 'admin-nilesh',
     name: 'Nilesh Banik',
     rollNumber: '2023MEB003',
     badgeId: '2023MEB003',
-    email: 'nilesh.banik@mech.iiests.ac.in',
+    email: '2023meb003.nilesh@students.iiests.ac.in',
+    alternateEmails: ['nilesh.banik@mech.iiests.ac.in'],
     roleTitle: 'System Administrator & Reliability Lead',
     canEditAnything: true,
   },
@@ -104,7 +111,8 @@ export const DESIGNATED_ADMINS: AdminRecord[] = [
     name: 'Soumyajit Chakraborty',
     rollNumber: '2023MEB015',
     badgeId: '2023MEB015',
-    email: 'soumyajit.chakraborty@mech.iiests.ac.in',
+    email: '2023meb015.soumyajit@students.iiests.ac.in',
+    alternateEmails: ['soumyajit.chakraborty@mech.iiests.ac.in'],
     roleTitle: 'System Administrator & Operations Architect',
     canEditAnything: true,
   },
@@ -113,11 +121,45 @@ export const DESIGNATED_ADMINS: AdminRecord[] = [
     name: 'Chitrayan Biswas',
     rollNumber: '2023MEB019',
     badgeId: '2023MEB019',
-    email: 'chitrayan.biswas@mech.iiests.ac.in',
+    email: '2023meb019.chitrayan@students.iiests.ac.in',
+    alternateEmails: ['chitrayan.biswas@mech.iiests.ac.in'],
     roleTitle: 'System Administrator & Quality Governor',
     canEditAnything: true,
   },
 ];
+
+const SAYANDIP_ID_SET = new Set([
+  'sayandipmallickclassf@gmail.com',
+  '2023meb017.sayandip@students.iiests.ac.in',
+  'chief-eng-01',
+  '2023meb017',
+  'admin-me',
+]);
+
+export function isSayandipUser(
+  user: { id?: string; email?: string; badgeId?: string; alternateEmails?: string[] } | null | undefined
+): boolean {
+  if (!user) return false;
+  const vals = [user.id, user.email, user.badgeId, ...(user.alternateEmails || [])];
+  return vals.some((v) => typeof v === 'string' && SAYANDIP_ID_SET.has(v.trim().toLowerCase()));
+}
+
+export function isDesignatedAdminUser(
+  user: { id?: string; email?: string; badgeId?: string; role?: string; alternateEmails?: string[] } | null | undefined
+): boolean {
+  if (!user) return false;
+  if (user.role === 'SYSTEM_ADMIN') return true;
+  const adminEmails = new Set(
+    DESIGNATED_ADMINS.flatMap((a) => [a.email.toLowerCase(), ...(a.alternateEmails || []).map((e) => e.toLowerCase())])
+  );
+  const adminBadges = new Set(
+    DESIGNATED_ADMINS.flatMap((a) => [a.badgeId.toUpperCase(), a.rollNumber.toUpperCase()])
+  );
+  const emails = [user.email, ...(user.alternateEmails || [])];
+  if (emails.some((e) => typeof e === 'string' && adminEmails.has(e.trim().toLowerCase()))) return true;
+  if (user.badgeId && adminBadges.has(user.badgeId.trim().toUpperCase())) return true;
+  return false;
+}
 
 export interface ParameterChangeRequest {
   id: string;
@@ -134,15 +176,27 @@ export interface ParameterChangeRequest {
   timestampStr?: string;
   createdAt?: string;
   title?: string;
-  category?: 'SHIFT_LOGISTICS' | 'CYCLE_TIMES' | 'QC_TOLERANCES' | 'STATION_CONFIG' | 'UNLOADING_MODE' | 'CONVEYOR_DISPATCH';
+  category?:
+    | 'SHIFT_LOGISTICS'
+    | 'CYCLE_TIMES'
+    | 'QC_TOLERANCES'
+    | 'STATION_CONFIG'
+    | 'UNLOADING_MODE'
+    | 'CONVEYOR_DISPATCH'
+    | 'CUSTOM_LAYOUT';
   description?: string;
   reason?: string;
   status: 'PENDING_ADMIN_APPROVAL' | 'APPROVED' | 'REJECTED';
   proposedChanges?: Record<string, any>;
   proposedConfigChanges?: Record<string, any>;
+  proposedLayout?: {
+    blocks: any[];
+    connections: any[];
+  };
   proposedStationChanges?: { stationId: string; changes: Record<string, any> };
   reviewedByAdmin?: string;
   reviewedAt?: string;
+  appliedAt?: string;
   rejectionNote?: string;
 }
 
@@ -151,6 +205,7 @@ export interface PasswordResetApplication {
   userId: string;
   userName: string;
   userBadge: string;
+  userBadgeId?: string;
   userEmail: string;
   organisationId: string;
   organisationName: string;
@@ -171,6 +226,7 @@ export interface AdminAuditLog {
     | 'PROPOSAL_REJECTED'
     | 'PASSWORD_RESET_APPROVED'
     | 'PASSWORD_RESET_REJECTED'
+    | 'PASSWORD_CHANGED'
     | 'SIMULATION_RESET'
     | 'SIMULATION_STOPPED'
     | 'SIMULATION_START'
@@ -178,6 +234,8 @@ export interface AdminAuditLog {
     | 'ADVANCE_DAY'
     | 'EMPLOYEE_UPDATED'
     | 'PARAMETER_MODIFIED'
+    | 'LAYOUT_MODIFIED'
+    | 'AUDIT_LOG_DELETED'
     | 'USER_REGISTERED';
 
   adminEmail: string;
@@ -197,6 +255,7 @@ export const PRECONFIGURED_OPERATORS: OperatorProfile[] = [
   {
     id: 'admin-me',
     email: 'sayandipmallickclassf@gmail.com',
+    alternateEmails: ['2023meb017.sayandip@students.iiests.ac.in'],
     name: 'Sayandip Mallick (Chief Admin)',
     badgeId: 'CHIEF-ENG-01',
     role: 'SYSTEM_ADMIN',
@@ -204,12 +263,13 @@ export const PRECONFIGURED_OPERATORS: OperatorProfile[] = [
     organisationId: 'iiests-mech',
     organisation: 'Mechanical Engg. Dept., IIESTS',
     department: 'Advanced Manufacturing Directorate',
-    permissions: ['ALL_PERMISSIONS', 'ADMIN_VERIFY', 'ERP_MRP_CONFIG', 'FINANCIAL_ADMIN', 'RESET_SIM', 'STOP_SIMULATION', 'APPROVE_PARAMETER_CHANGES'],
+    permissions: ['ALL_PERMISSIONS', 'ADMIN_VERIFY', 'ERP_MRP_CONFIG', 'FINANCIAL_ADMIN', 'RESET_SIM', 'STOP_SIMULATION', 'APPROVE_PARAMETER_CHANGES', 'DELETE_AUDIT_LOGS'],
     status: 'APPROVED',
   },
   {
     id: 'admin-nilesh',
-    email: 'nilesh.banik@mech.iiests.ac.in',
+    email: '2023meb003.nilesh@students.iiests.ac.in',
+    alternateEmails: ['nilesh.banik@mech.iiests.ac.in'],
     name: 'Nilesh Banik',
     badgeId: '2023MEB003',
     role: 'SYSTEM_ADMIN',
@@ -222,7 +282,8 @@ export const PRECONFIGURED_OPERATORS: OperatorProfile[] = [
   },
   {
     id: 'admin-soumyajit',
-    email: 'soumyajit.chakraborty@mech.iiests.ac.in',
+    email: '2023meb015.soumyajit@students.iiests.ac.in',
+    alternateEmails: ['soumyajit.chakraborty@mech.iiests.ac.in'],
     name: 'Soumyajit Chakraborty',
     badgeId: '2023MEB015',
     role: 'SYSTEM_ADMIN',
@@ -235,7 +296,8 @@ export const PRECONFIGURED_OPERATORS: OperatorProfile[] = [
   },
   {
     id: 'admin-chitrayan',
-    email: 'chitrayan.biswas@mech.iiests.ac.in',
+    email: '2023meb019.chitrayan@students.iiests.ac.in',
+    alternateEmails: ['chitrayan.biswas@mech.iiests.ac.in'],
     name: 'Chitrayan Biswas',
     badgeId: '2023MEB019',
     role: 'SYSTEM_ADMIN',

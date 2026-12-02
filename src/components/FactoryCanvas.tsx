@@ -170,8 +170,14 @@ export const FactoryCanvas: React.FC<FactoryCanvasProps> = ({
       // 1. Draw Factory Floor Grid / Blueprint lines
       drawGrid(ctx, viewMode);
 
-      // 2. Draw Interconnecting Conveyor Paths & Event Routing
-      drawConveyorsAndConnections(ctx, stations, viewMode, selectedLineFilter);
+      // 2. Draw Interconnecting Conveyor Paths & Event Routing (supports custom layouts)
+      drawConveyorsAndConnections(
+        ctx,
+        stations,
+        viewMode,
+        selectedLineFilter,
+        simulationState.customConnections
+      );
 
       // 3. Draw Stations & Machines
       for (const station of Object.values(stations)) {
@@ -296,6 +302,8 @@ export const FactoryCanvas: React.FC<FactoryCanvasProps> = ({
             const isProduction = simulationState.targetEnvironment === 'PRODUCTION';
             const canReset = isAdmin || !isProduction;
             const canPause = isAdmin || !isProduction;
+            const canStep = isAdmin || !isProduction;
+            const canChangeSpeed = isAdmin || !isProduction;
 
             return (
               <>
@@ -318,7 +326,7 @@ export const FactoryCanvas: React.FC<FactoryCanvasProps> = ({
                     isRunning
                       ? canPause
                         ? 'Pause Simulation'
-                        : '🔒 Only System Administrators can pause/stop the live production simulation'
+                        : 'Only System Administrators can pause/stop the live production simulation'
                       : 'Start Real-time Simulation'
                   }
                 >
@@ -327,9 +335,25 @@ export const FactoryCanvas: React.FC<FactoryCanvasProps> = ({
                 </button>
 
                 <button
-                  onClick={onStep}
-                  className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition"
-                  title="Step forward +1s"
+                  onClick={() => {
+                    if (!canStep) {
+                      if (onStopBlocked) onStopBlocked();
+                      return;
+                    }
+                    onStep();
+                  }}
+                  disabled={!canStep}
+                  data-testid="canvas-step-btn"
+                  className={`p-2 rounded-lg transition ${
+                    canStep
+                      ? 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      : 'text-slate-600 opacity-40 cursor-not-allowed'
+                  }`}
+                  title={
+                    canStep
+                      ? 'Step forward +1s'
+                      : 'Locked in Live Production mode: operators cannot step forward the synchronized live clock'
+                  }
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -344,33 +368,47 @@ export const FactoryCanvas: React.FC<FactoryCanvasProps> = ({
                       ? 'text-slate-300 hover:text-white hover:bg-slate-800'
                       : 'text-slate-600 opacity-40 cursor-not-allowed'
                   }`}
-                  title={canReset ? 'Reset Simulation Entities' : '🔒 Resetting production simulation is restricted to System Administrators'}
+                  title={canReset ? 'Reset Simulation Entities' : 'Resetting production simulation is restricted to System Administrators'}
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
+
+                <div className="h-4 w-px bg-slate-800 mx-0.5" />
+
+                {/* Speed Pills */}
+                <div className="flex items-center gap-0.5 text-xs" data-testid="canvas-speed-controls">
+                  {[0.5, 1, 5, 15, 60].map(spd => (
+                    <button
+                      key={spd}
+                      disabled={!canChangeSpeed}
+                      onClick={() => {
+                        if (!canChangeSpeed) return;
+                        onSpeedChange(spd);
+                      }}
+                      className={`px-2 py-1 rounded text-[11px] font-mono font-semibold transition ${
+                        simulationSpeed === spd
+                          ? canChangeSpeed
+                            ? 'bg-cyan-600 text-white font-bold'
+                            : 'bg-cyan-900/70 text-cyan-200 font-bold cursor-not-allowed'
+                          : canChangeSpeed
+                          ? 'text-slate-400 hover:text-white'
+                          : 'text-slate-600 opacity-45 cursor-not-allowed'
+                      }`}
+                      title={
+                        !canChangeSpeed
+                          ? 'Locked in Live Production mode: simulation speed is synchronized by System Administrators'
+                          : spd === 60
+                          ? 'Fast speed: 1s real = 1m simulated'
+                          : `${spd}x speed`
+                      }
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
               </>
             );
           })()}
-
-          <div className="h-4 w-px bg-slate-800 mx-0.5" />
-
-          {/* Speed Pills */}
-          <div className="flex items-center gap-0.5 text-xs">
-            {[0.5, 1, 5, 15, 60].map(spd => (
-              <button
-                key={spd}
-                onClick={() => onSpeedChange(spd)}
-                className={`px-2 py-1 rounded text-[11px] font-mono font-semibold transition ${
-                  simulationSpeed === spd
-                    ? 'bg-cyan-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title={spd === 60 ? 'Fast speed: 1s real = 1m simulated' : `${spd}x speed`}
-              >
-                {spd}x
-              </button>
-            ))}
-          </div>
 
           {onOpenPlantConfigModal && (
             <>
@@ -576,10 +614,11 @@ function drawConveyorsAndConnections(
   ctx: CanvasRenderingContext2D,
   stations: Record<string, Station>,
   viewMode: 'physical' | 'simulink',
-  selectedLineFilter: string
+  selectedLineFilter: string,
+  customConnections?: { from: string; to: string }[]
 ) {
-  // Define connections matching SimEvents model
-  const links: [string, string][] = [
+  // Use custom layout connections when applied, falling back to default 27-link SimEvents topology
+  const defaultLinks: [string, string][] = [
     // Line 1
     ['truck_rm1', 'unloading_rm1'],
     ['unloading_rm1', 'inventory_rm1'],
@@ -615,6 +654,11 @@ function drawConveyorsAndConnections(
     ['transporter_out', 'entity_queue_out'],
     ['entity_queue_out', 'sink_dispatch'],
   ];
+
+  const links: [string, string][] =
+    customConnections && customConnections.length > 0
+      ? customConnections.map((c) => [c.from, c.to])
+      : defaultLinks;
 
   for (const [fromId, toId] of links) {
     const s1 = stations[fromId];

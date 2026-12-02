@@ -3,6 +3,7 @@ import {
   OperatorProfile,
   UserAccount,
   ADMIN_EMAIL,
+  TwinEnvironment,
 } from '../types/auth';
 import { Employee, DEFAULT_EMPLOYEES } from '../types/employee';
 import {
@@ -13,6 +14,17 @@ import {
   subscribeDailyShiftReport,
   getClientFirestoreStatus,
 } from './firebaseClient';
+
+// Keep signed JWT strictly in memory (never localStorage/sessionStorage) for bank-grade security
+let activeAuthToken: string | null = null;
+
+function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  if (activeAuthToken) {
+    headers['Authorization'] = `Bearer ${activeAuthToken}`;
+  }
+  return headers;
+}
 
 export interface LoginResponse {
   success: boolean;
@@ -31,6 +43,17 @@ export interface RegisterResponse {
 }
 
 export const apiClient = {
+  setAuthToken(token: string | null | undefined) {
+    activeAuthToken = token && typeof token === 'string' && token.trim().length > 0 ? token.trim() : null;
+  },
+
+  getAuthToken(): string | null {
+    return activeAuthToken;
+  },
+
+  clearAuthToken() {
+    activeAuthToken = null;
+  },
   /**
    * Fetches the list of strictly verified organizations
    */
@@ -81,7 +104,7 @@ export const apiClient = {
   },
 
   /**
-   * Attempts operator login (enforcing APPROVED status)
+   * Attempts operator login (enforcing APPROVED status) and stores signed JWT in memory
    */
   async login(identifier: string, passcode: string): Promise<LoginResponse> {
     try {
@@ -91,9 +114,31 @@ export const apiClient = {
         body: JSON.stringify({ identifier, password: passcode }),
       });
       const data = await res.json();
+      if (data?.success && data?.sessionToken) {
+        activeAuthToken = data.sessionToken;
+      }
       return data;
     } catch (e: any) {
       return { success: false, error: e.message || 'Authentication server unreachable' };
+    }
+  },
+
+  /**
+   * Authenticated user directly changes their own password via verified JWT
+   */
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      return await res.json();
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Failed to update password' };
     }
   },
 
@@ -119,7 +164,9 @@ export const apiClient = {
    */
   async getPendingPasswordResets(): Promise<any[]> {
     try {
-      const res = await fetch('/api/admin/password-resets');
+      const res = await fetch('/api/admin/password-resets', {
+        headers: buildAuthHeaders(),
+      });
       if (!res.ok) return [];
       const data = await res.json();
       return data.pendingResets || [];
@@ -142,10 +189,10 @@ export const apiClient = {
     try {
       const res = await fetch('/api/admin/password-resets/review', {
         method: 'POST',
-        headers: {
+        headers: buildAuthHeaders({
           'Content-Type': 'application/json',
           ...(adminBadge ? { 'x-admin-auth': adminBadge } : {}),
-        },
+        }),
         body: JSON.stringify({
           requestId,
           approved,
@@ -166,10 +213,7 @@ export const apiClient = {
    */
   async getPendingUsers(adminBadgeOrEmail?: string): Promise<UserAccount[]> {
     try {
-      const headers: Record<string, string> = {};
-      if (adminBadgeOrEmail) {
-        headers['x-admin-auth'] = adminBadgeOrEmail;
-      }
+      const headers = buildAuthHeaders(adminBadgeOrEmail ? { 'x-admin-auth': adminBadgeOrEmail } : undefined);
       const res = await fetch('/api/admin/pending-users', { headers });
       if (!res.ok) return [];
       const data = await res.json();
@@ -193,10 +237,10 @@ export const apiClient = {
     try {
       const res = await fetch('/api/admin/verify-user', {
         method: 'POST',
-        headers: {
+        headers: buildAuthHeaders({
           'Content-Type': 'application/json',
           'x-admin-auth': adminBadge || adminEmail || ADMIN_EMAIL,
-        },
+        }),
         body: JSON.stringify({
           userId,
           approved,
@@ -351,7 +395,7 @@ export const apiClient = {
   },
 
   /**
-   * Admin approves or rejects a parameter change proposal
+   * Admin approves or rejects a parameter or layout change proposal
    */
   async reviewChangeRequest(
     requestId: string,
@@ -360,14 +404,14 @@ export const apiClient = {
     adminBadge?: string,
     adminPasscode?: string,
     rejectionNote?: string
-  ): Promise<{ success: boolean; request?: any; message: string }> {
+  ): Promise<{ success: boolean; request?: any; appliedState?: any; message: string }> {
     try {
       const res = await fetch('/api/admin/review-change-request', {
         method: 'POST',
-        headers: {
+        headers: buildAuthHeaders({
           'Content-Type': 'application/json',
           'x-admin-auth': adminBadge || adminEmail || ADMIN_EMAIL,
-        },
+        }),
         body: JSON.stringify({
           requestId,
           approved,
@@ -389,7 +433,9 @@ export const apiClient = {
    */
   async getAdminAuditLogs(): Promise<any[]> {
     try {
-      const res = await fetch('/api/admin/audit-logs');
+      const res = await fetch('/api/admin/audit-logs', {
+        headers: buildAuthHeaders(),
+      });
       if (!res.ok) return [];
       const data = await res.json();
       return data.auditLogs || [];
@@ -399,12 +445,42 @@ export const apiClient = {
   },
 
   /**
+   * Deletes a single audit log entry (STRICTLY Sayandip Mallick ONLY, verified via JWT)
+   */
+  async deleteAuditLog(logId: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const res = await fetch(`/api/admin/audit-logs/${encodeURIComponent(logId)}`, {
+        method: 'DELETE',
+        headers: buildAuthHeaders(),
+      });
+      return await res.json();
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Failed to delete audit log' };
+    }
+  },
+
+  /**
+   * Clears all audit log entries (STRICTLY Sayandip Mallick ONLY, verified via JWT)
+   */
+  async clearAuditLogs(): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const res = await fetch('/api/admin/audit-logs', {
+        method: 'DELETE',
+        headers: buildAuthHeaders(),
+      });
+      return await res.json();
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Failed to clear audit logs' };
+    }
+  },
+
+  /**
    * Server-authoritative control of the Production Live Digital Twin.
-   * Action can be: START, PAUSE, RESET, or ADVANCE_DAY.
+   * Action can be: START, PAUSE, RESET, ADVANCE_DAY, or SET_SPEED.
    * Only designated system administrators may invoke this.
    */
   async controlProductionTwin(
-    action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY',
+    action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY' | 'SET_SPEED',
     orgId: string = 'iiests-mech',
     adminEmail?: string,
     adminBadge?: string,
@@ -413,10 +489,10 @@ export const apiClient = {
     try {
       const res = await fetch('/api/twin/control', {
         method: 'POST',
-        headers: {
+        headers: buildAuthHeaders({
           'Content-Type': 'application/json',
           'x-admin-auth': adminBadge || adminEmail || ADMIN_EMAIL,
-        },
+        }),
         body: JSON.stringify({
           orgId,
           action,
@@ -588,19 +664,30 @@ export const apiClient = {
   },
 
   /**
-   * Loads tenant digital twin state from per-organization database
+   * Loads tenant digital twin state from per-organization Production database
    */
   async loadTenantState(orgId: string): Promise<any | null> {
+    return this.loadModeState(orgId, 'PRODUCTION');
+  },
+
+  /**
+   * Loads mode-isolated digital twin state (PRODUCTION | SIMULATION | HISTORICAL)
+   */
+  async loadModeState(orgId: string, mode: TwinEnvironment): Promise<any | null> {
     try {
-      const res = await fetch(`/api/twin/state/${encodeURIComponent(orgId)}`);
+      const res = await fetch(`/api/twin/mode-state/${encodeURIComponent(orgId)}/${encodeURIComponent(mode)}`, {
+        headers: buildAuthHeaders(),
+      });
       if (!res.ok) return null;
       const data = await res.json();
       if (!data.success || !data.data) return null;
       const raw = data.data;
       const stateObj = raw.state ? { ...raw.state } : { ...raw };
       if (raw._serverSavedTimestamp) stateObj._serverSavedTimestamp = raw._serverSavedTimestamp;
+      if (raw._serverClockAnchor) stateObj._serverClockAnchor = raw._serverClockAnchor;
+      if (raw._serverNowMs || data.serverNowMs) stateObj._serverNowMs = raw._serverNowMs || data.serverNowMs;
       if (raw.lastSavedTimestamp) stateObj.lastSavedTimestamp = raw.lastSavedTimestamp;
-      if (raw.targetEnvironment) stateObj.targetEnvironment = raw.targetEnvironment;
+      stateObj.targetEnvironment = mode;
       if (raw.isRunning !== undefined && stateObj.isRunning === undefined) stateObj.isRunning = raw.isRunning;
       return stateObj;
     } catch {
@@ -609,23 +696,94 @@ export const apiClient = {
   },
 
   /**
-   * Saves tenant digital twin progress to per-organization database (Express server handles throttled Cloud Firestore sync)
+   * Saves tenant digital twin progress to Production database
    */
-  async saveTenantState(orgId: string, state: any): Promise<boolean> {
+  async saveTenantState(
+    orgId: string,
+    state: any,
+    options?: { broadcastReason?: string; bumpVersion?: boolean }
+  ): Promise<boolean> {
     if (!state || (state.targetEnvironment && state.targetEnvironment !== 'PRODUCTION')) {
       return false;
     }
+    return this.saveModeState(orgId, 'PRODUCTION', state, options);
+  },
 
+  /**
+   * Saves mode-isolated digital twin state to its dedicated mode database
+   */
+  async saveModeState(
+    orgId: string,
+    mode: TwinEnvironment,
+    state: any,
+    options?: { broadcastReason?: string; bumpVersion?: boolean }
+  ): Promise<boolean> {
+    if (!state) return false;
     try {
-      const res = await fetch(`/api/twin/state/${encodeURIComponent(orgId)}`, {
+      const res = await fetch(`/api/twin/mode-state/${encodeURIComponent(orgId)}/${encodeURIComponent(mode)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state }),
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          state: { ...state, targetEnvironment: mode },
+          broadcastReason: options?.broadcastReason,
+          bumpVersion: options?.bumpVersion,
+        }),
       });
       return res.ok;
     } catch {
       return false;
     }
+  },
+
+  /**
+   * Fetches authoritative server clock anchor for zero-drift Live Production sync
+   */
+  async getProductionClockSync(orgId: string = 'iiests-mech'): Promise<any | null> {
+    try {
+      const res = await fetch(`/api/twin/clock-sync?orgId=${encodeURIComponent(orgId)}`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Subscribes to bank-grade Server-Sent Events stream for Live Production clock & state sync
+   */
+  subscribeProductionStateRealtime(
+    orgId: string,
+    onMessage: (payload: any) => void
+  ): () => void {
+    const safeOrg = orgId || 'iiests-mech';
+    let closed = false;
+    let eventSource: EventSource | null = null;
+
+    if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+      try {
+        eventSource = new EventSource(`/api/twin/production/stream?orgId=${encodeURIComponent(safeOrg)}`);
+        eventSource.onmessage = (event) => {
+          if (closed) return;
+          try {
+            const payload = JSON.parse(event.data);
+            onMessage(payload);
+          } catch {
+            // ignore malformed heartbeat
+          }
+        };
+      } catch {
+        // fallback handled by polling
+      }
+    }
+
+    return () => {
+      closed = true;
+      if (eventSource) {
+        try {
+          eventSource.close();
+        } catch {}
+      }
+    };
   },
 
   /**

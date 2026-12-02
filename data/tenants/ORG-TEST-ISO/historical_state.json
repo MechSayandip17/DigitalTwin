@@ -1,0 +1,18 @@
+{
+  "orgId": "ORG-TEST-ISO",
+  "targetEnvironment": "HISTORICAL",
+  "isRunning": false,
+  "simulatedSeconds": 0,
+  "activeOperatorName": "Plant Operator",
+  "lastSavedTimestamp": 1796246088684,
+  "lastSavedClock": "2026-12-02T21:14:48.684Z",
+  "state": {
+    "testMarker": "hist-isolated",
+    "targetEnvironment": "HISTORICAL",
+    "config": {
+      "simulatedDate": "2026-11-20"
+    },
+    "_serverSavedTimestamp": 1796246088684,
+    "_savedWallTime": 1796246088684
+  }
+}

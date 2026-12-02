@@ -274,12 +274,13 @@ export function tickCustomLayoutSimulation(
     if (block.category === 'SOURCE') {
       block.processingTimeRemaining -= dt;
       if (block.processingTimeRemaining <= 0) {
-        block.processingTimeRemaining = block.cycleTimeSeconds;
+        block.processingTimeRemaining = Math.max(0.2, block.cycleTimeSeconds);
         block.processedCount++;
         if (block.inQueue > 0) block.inQueue--;
 
-        // Find outgoing connection
-        const outConn = updatedConnections.find(c => c.fromBlockId === block.id);
+        // Find outgoing connections (round-robin if multiple)
+        const outConns = updatedConnections.filter(c => c.fromBlockId === block.id);
+        const outConn = outConns.length > 0 ? outConns[(block.processedCount - 1) % outConns.length] : undefined;
         if (outConn) {
           const newEntity: CustomLayoutEntity = {
             id: `entity-${block.id}-${++entityCounter}`,
@@ -314,7 +315,7 @@ export function tickCustomLayoutSimulation(
       return;
     }
 
-    // Standard Processing / Queue / Quality / Assembly block:
+    // Standard Processing / Treatment / Robotics / Queue / Routing / Quality / Assembly block:
     if (block.currentlyProcessing > 0) {
       block.processingTimeRemaining -= dt;
       if (block.processingTimeRemaining <= 0) {
@@ -322,8 +323,12 @@ export function tickCustomLayoutSimulation(
         block.currentlyProcessing = 0;
         block.processedCount++;
 
-        // Route to outgoing connection
-        const outConn = updatedConnections.find(c => c.fromBlockId === block.id);
+        // Route to outgoing connection (round-robin across multi-output ports such as diverters/QC)
+        const outConns = updatedConnections.filter(c => c.fromBlockId === block.id);
+        const outConn =
+          outConns.length > 0
+            ? outConns[(block.processedCount - 1) % outConns.length]
+            : undefined;
         if (outConn) {
           // Find the entity that was at this block
           const ent = entities.find(e => e.currentBlockId === block.id && e.isProcessing);
@@ -341,7 +346,7 @@ export function tickCustomLayoutSimulation(
       if (block.inQueue > 0) {
         block.inQueue--;
         block.currentlyProcessing = 1;
-        block.processingTimeRemaining = block.cycleTimeSeconds;
+        block.processingTimeRemaining = Math.max(0.15, block.cycleTimeSeconds);
         block.status = 'BUSY';
 
         const ent = entities.find(e => e.currentBlockId === block.id && !e.isProcessing);

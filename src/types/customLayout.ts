@@ -5,6 +5,9 @@ export type CustomBlockCategory =
   | 'QUEUE'
   | 'QUALITY'
   | 'ASSEMBLY'
+  | 'ROUTING'
+  | 'ROBOTICS'
+  | 'TREATMENT'
   | 'SINK';
 
 export interface CustomPort {
@@ -19,6 +22,8 @@ export interface CustomBlock {
   name: string;
   tag: string;
   category: CustomBlockCategory;
+  subType?: string;
+  description?: string;
   x: number;
   y: number;
   width: number;

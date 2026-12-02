@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Search,
-  Filter,
   RefreshCw,
   Clock,
   User,
@@ -14,8 +13,10 @@ import {
   AlertTriangle,
   UserCheck,
   FileCheck,
-  ArrowRight,
   Download,
+  Trash2,
+  Layers,
+  KeyRound,
 } from 'lucide-react';
 import { AdminAuditLog } from '../types/auth';
 import { apiClient } from '../services/apiClient';
@@ -28,6 +29,7 @@ interface AuditTrailViewProps {
   title?: string;
   className?: string;
   exportedBy?: string;
+  canDelete?: boolean;
 }
 
 export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
@@ -36,11 +38,16 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
   title = 'System Audit Trail & Governance Log',
   className = '',
   exportedBy,
+  canDelete = false,
 }) => {
   const [logs, setLogs] = useState<AdminAuditLog[]>(initialLogs || []);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('ALL');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteFeedback, setDeleteFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const fetchLogs = async () => {
     setIsLoading(true);
@@ -48,7 +55,7 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
       const fresh = await apiClient.getAdminAuditLogs();
       setLogs(fresh || []);
       if (onRefresh) onRefresh();
-    } catch (e) {
+    } catch {
       // ignore
     } finally {
       setIsLoading(false);
@@ -93,6 +100,48 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
     };
   }, []);
 
+  const handleDeleteEntry = async (logId: string) => {
+    if (!canDelete) return;
+    setIsDeleting(true);
+    setDeleteFeedback(null);
+    try {
+      const res = await apiClient.deleteAuditLog(logId);
+      if (res.success) {
+        setLogs((prev) => prev.filter((l) => l.id !== logId));
+        setConfirmDeleteId(null);
+        setDeleteFeedback({ type: 'ok', text: res.message || 'Audit log entry deleted.' });
+        if (onRefresh) onRefresh();
+      } else {
+        setDeleteFeedback({ type: 'err', text: res.message || 'Deletion denied by server.' });
+      }
+    } catch (e: any) {
+      setDeleteFeedback({ type: 'err', text: e?.message || 'Failed to delete audit entry.' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (!canDelete) return;
+    setIsDeleting(true);
+    setDeleteFeedback(null);
+    try {
+      const res = await apiClient.clearAuditLogs();
+      if (res.success) {
+        setLogs([]);
+        setConfirmClearAll(false);
+        setDeleteFeedback({ type: 'ok', text: res.message || 'All audit logs cleared.' });
+        if (onRefresh) onRefresh();
+      } else {
+        setDeleteFeedback({ type: 'err', text: res.message || 'Clear all denied by server.' });
+      }
+    } catch (e: any) {
+      setDeleteFeedback({ type: 'err', text: e?.message || 'Failed to clear audit logs.' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const getActionBadge = (action: string) => {
     switch (action) {
       case 'SIMULATION_START':
@@ -126,6 +175,12 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
           label: 'PARAMETER CHANGE',
           bg: 'bg-cyan-950/80 border-cyan-800 text-cyan-300',
         };
+      case 'LAYOUT_MODIFIED':
+        return {
+          icon: <Layers className="w-3 h-3 text-cyan-400" />,
+          label: 'LAYOUT APPLIED',
+          bg: 'bg-cyan-950/80 border-cyan-800 text-cyan-300',
+        };
       case 'USER_APPROVED':
         return {
           icon: <UserCheck className="w-3 h-3 text-emerald-400" />,
@@ -145,14 +200,21 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
           bg: 'bg-purple-950/80 border-purple-800 text-purple-300',
         };
       case 'PASSWORD_RESET_APPROVED':
+      case 'PASSWORD_CHANGED':
         return {
-          icon: <FileCheck className="w-3 h-3 text-amber-400" />,
-          label: 'PASSWORD RESET',
+          icon: <KeyRound className="w-3 h-3 text-amber-400" />,
+          label: action === 'PASSWORD_CHANGED' ? 'PASSWORD CHANGED' : 'PASSWORD RESET',
           bg: 'bg-amber-950/80 border-amber-800 text-amber-300',
+        };
+      case 'AUDIT_LOG_DELETED':
+        return {
+          icon: <Trash2 className="w-3 h-3 text-rose-400" />,
+          label: 'AUDIT DELETED',
+          bg: 'bg-rose-950/80 border-rose-800 text-rose-300',
         };
       default:
         return {
-          icon: <ShieldCheck className="w-3 h-3 text-slate-400" />,
+          icon: <FileCheck className="w-3 h-3 text-slate-400" />,
           label: action,
           bg: 'bg-slate-900 border-slate-800 text-slate-300',
         };
@@ -181,20 +243,26 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
               <span>{title}</span>
-              <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-800 px-1.5 py-0.2 rounded">
-                Read-Only
-              </span>
+              {canDelete ? (
+                <span className="text-[10px] font-mono text-rose-300 bg-rose-950/70 border border-rose-700 px-1.5 py-0.5 rounded">
+                  Chief Admin Delete Enabled (Sayandip)
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-800 px-1.5 py-0.5 rounded">
+                  Read-Only
+                </span>
+              )}
             </h4>
             <span className="text-[10px] text-slate-400">
-              Immutable forensic log of admin actions, parameter updates & asset controls
+              Forensic log of admin actions, parameter approvals, layout updates & asset controls
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 sm:w-48">
+          <div className="relative flex-1 sm:w-44">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-500" />
             <input
               type="text"
@@ -216,8 +284,10 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
             <option value="SIMULATION_RESET">Resets</option>
             <option value="ADVANCE_DAY">Day Advances</option>
             <option value="PARAMETER_CHANGE_APPROVED">Parameter Approvals</option>
+            <option value="LAYOUT_MODIFIED">Layout Modifications</option>
             <option value="USER_APPROVED">User Approvals</option>
             <option value="EMPLOYEE_UPDATED">Employee Updates</option>
+            <option value="PASSWORD_CHANGED">Password Changes</option>
           </select>
 
           <button
@@ -235,8 +305,21 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
             title="Download Filtered Audit Log as PDF"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Download PDF</span>
+            <span>PDF</span>
           </button>
+
+          {canDelete && logs.length > 0 && !confirmClearAll && (
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(true)}
+              disabled={isDeleting}
+              className="px-2.5 py-1.5 bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-700 text-xs font-bold rounded-lg flex items-center gap-1 transition"
+              title="Clear All Audit Logs (Sayandip Exclusive)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear All</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -250,6 +333,55 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
         </div>
       </div>
 
+      {/* Inline Clear All Confirmation Bar (Sayandip Only) */}
+      {canDelete && confirmClearAll && (
+        <div className="p-3 rounded-xl bg-rose-950/80 border border-rose-600/80 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-100">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>
+              Confirm permanent deletion of all <strong>{logs.length}</strong> audit log entries? (Authorized exclusively for Sayandip Mallick)
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleClearAll}
+              disabled={isDeleting}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition disabled:opacity-50"
+            >
+              {isDeleting ? 'Deleting...' : 'Confirm Clear All'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(false)}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Feedback Banner */}
+      {deleteFeedback && (
+        <div
+          className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
+            deleteFeedback.type === 'ok'
+              ? 'bg-emerald-950/70 border-emerald-700 text-emerald-200'
+              : 'bg-rose-950/70 border-rose-700 text-rose-200'
+          }`}
+        >
+          <span>{deleteFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteFeedback(null)}
+            className="text-xs opacity-70 hover:opacity-100 px-1.5"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Log Feed */}
       <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
         {filteredLogs.length === 0 ? (
@@ -259,6 +391,7 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
         ) : (
           filteredLogs.map((log) => {
             const badge = getActionBadge(log.action);
+            const isConfirming = confirmDeleteId === log.id;
             return (
               <div
                 key={log.id}
@@ -278,9 +411,43 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                    <Clock className="w-3 h-3 text-slate-500" />
-                    <span>{log.timestampStr || new Date(log.timestamp || Date.now()).toLocaleString()}</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                      <Clock className="w-3 h-3 text-slate-500" />
+                      <span>{log.timestampStr || new Date(log.timestamp || Date.now()).toLocaleString()}</span>
+                    </div>
+
+                    {canDelete && (
+                      isConfirming ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEntry(log.id)}
+                            disabled={isDeleting}
+                            className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold transition"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(log.id)}
+                          className="p-1 rounded bg-rose-950/60 hover:bg-rose-900 border border-rose-800/70 text-rose-300 transition"
+                          title="Delete Audit Log Entry (Sayandip Exclusive)"
+                          aria-label={`Delete audit log ${log.id}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )
+                    )}
                   </div>
                 </div>
 

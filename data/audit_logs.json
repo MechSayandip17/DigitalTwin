@@ -1,5 +1,61 @@
 [
   {
+    "id": "log-mx6mob9w-mwfo",
+    "action": "PROPOSAL_APPROVED",
+    "adminEmail": "2023meb017.sayandip@students.iiests.ac.in",
+    "adminBadge": "ADMIN",
+    "adminName": "2023meb017.sayandip@students.iiests.ac.in",
+    "targetId": "pcr-mx6mob95-1kju",
+    "targetName": "Restore defaults",
+    "targetBadge": "CHIEF-ENG-01",
+    "details": "Change proposal \"Restore defaults\" approved by 2023meb017.sayandip@students.iiests.ac.in and committed directly to Live Production twin.",
+    "timestamp": 1796246310164,
+    "timestampIso": "2026-12-02T21:18:30.164Z",
+    "timestampStr": "12/2/2026, 9:18:30 PM"
+  },
+  {
+    "id": "log-mx6mob8d-2tar",
+    "action": "PROPOSAL_APPROVED",
+    "adminEmail": "2023meb017.sayandip@students.iiests.ac.in",
+    "adminBadge": "ADMIN",
+    "adminName": "2023meb017.sayandip@students.iiests.ac.in",
+    "targetId": "pcr-mx6mob7i-ow5i",
+    "targetName": "Test Shift Target Update",
+    "targetBadge": "ME-OPR-4412",
+    "details": "Change proposal \"Test Shift Target Update\" approved by 2023meb017.sayandip@students.iiests.ac.in and committed directly to Live Production twin.",
+    "timestamp": 1796246310109,
+    "timestampIso": "2026-12-02T21:18:30.109Z",
+    "timestampStr": "12/2/2026, 9:18:30 PM"
+  },
+  {
+    "id": "log-mx6miscd-hr6o",
+    "action": "PASSWORD_CHANGED",
+    "adminEmail": "nilesh.banik@mech.iiests.ac.in",
+    "adminBadge": "2023MEB003",
+    "adminName": "Nilesh Banik",
+    "targetId": "usr-admin-nilesh",
+    "targetName": "Nilesh Banik",
+    "targetBadge": "2023MEB003",
+    "details": "Password updated securely by Nilesh Banik (2023MEB003). Credentials permanently committed.",
+    "timestamp": 1796246052349,
+    "timestampIso": "2026-12-02T21:14:12.349Z",
+    "timestampStr": "12/2/2026, 9:14:12 PM"
+  },
+  {
+    "id": "log-mx6mirz5-k9wi",
+    "action": "PASSWORD_CHANGED",
+    "adminEmail": "nilesh.banik@mech.iiests.ac.in",
+    "adminBadge": "2023MEB003",
+    "adminName": "Nilesh Banik",
+    "targetId": "usr-admin-nilesh",
+    "targetName": "Nilesh Banik",
+    "targetBadge": "2023MEB003",
+    "details": "Password updated securely by Nilesh Banik (2023MEB003). Credentials permanently committed.",
+    "timestamp": 1796246051873,
+    "timestampIso": "2026-12-02T21:14:11.873Z",
+    "timestampStr": "12/2/2026, 9:14:11 PM"
+  },
+  {
     "id": "log-mwezx2fq-072j",
     "action": "SIMULATION_RESET",
     "adminEmail": "rumapolosaha@gmail.com",
@@ -1161,20 +1217,6 @@
     "details": "Applicant registration details updated by administrator sayandipmallickclassf@gmail.com. Modified fields: department.",
     "timestamp": 1794333651384,
     "timestampIso": "2026-11-10T18:00:51.384Z",
-    "timestampStr": "11/10/2026, 6:00:51 PM"
-  },
-  {
-    "id": "log-mwazxe9o-bdlj",
-    "action": "USER_APPROVED",
-    "adminEmail": "sayandipmallickclassf@gmail.com",
-    "adminBadge": "ADMIN",
-    "adminName": "sayandipmallickclassf@gmail.com",
-    "targetId": "usr-mwazxe8k",
-    "targetName": "Suresh Kumar",
-    "targetBadge": "TEST-OPR-1203",
-    "details": "Operator account verified and approved for organisation \"HAL Aerospace Actuator Division\". Added to workforce roster.",
-    "timestamp": 1794333651324,
-    "timestampIso": "2026-11-10T18:00:51.324Z",
     "timestampStr": "11/10/2026, 6:00:51 PM"
   }
 ]

@@ -6,16 +6,23 @@ import {
   getVerifiedOrgs,
   registerUser,
   loginUser,
+  changeUserPassword,
   getPendingUsers,
   verifyUserAction,
   getTenantSimulationState,
   saveTenantSimulationState,
+  getTenantModeState,
+  saveTenantModeState,
   resetTenantSimulationState,
+  getAuthoritativeProductionClock,
+  subscribeServerProductionStateUpdates,
   getChangeRequests,
   createChangeRequest,
   reviewChangeRequest,
   getProductionLiveStatus,
   getAdminAuditLogs,
+  deleteAuditLogById,
+  clearAllAuditLogs,
   requestPasswordReset,
   getPendingPasswordResets,
   reviewPasswordReset,
@@ -32,8 +39,13 @@ import {
   subscribeServerShiftReportUpdates,
   getServerFirestoreStatus,
 } from './src/server/db.js';
-
-import { ADMIN_EMAIL } from './src/types/auth.js';
+import {
+  verifySessionJwt,
+  isDesignatedAdminIdentity,
+  isSayandipIdentity,
+  SessionJwtPayload,
+} from './src/server/authSecurity.js';
+import { ADMIN_EMAIL, TwinEnvironment } from './src/types/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -147,28 +159,74 @@ async function startServer() {
     }
   });
 
-  // Helper to check if actor is one of the 4 designated admins or system admin
+  // Extract & cryptographically verify Bearer JWT if present
+  const extractVerifiedUser = (req: Request): SessionJwtPayload | null => {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim();
+      return verifySessionJwt(token);
+    }
+    return null;
+  };
+
+  // 3a. Verify active JWT session
+  app.get('/api/auth/me', (req: Request, res: Response) => {
+    const verified = extractVerifiedUser(req);
+    if (!verified) {
+      return res.status(401).json({ success: false, error: 'Session token missing, invalid, or expired.' });
+    }
+    res.json({
+      success: true,
+      user: verified,
+      isAdmin: isDesignatedAdminIdentity(verified),
+      canDeleteAuditLogs: isSayandipIdentity(verified),
+      serverNowMs: Date.now(),
+    });
+  });
+
+  // 3b-auth. Authenticated Change Password (verifies JWT + current password, persists permanently)
+  app.post('/api/auth/change-password', async (req: Request, res: Response) => {
+    try {
+      const verified = extractVerifiedUser(req);
+      if (!verified) {
+        return res.status(401).json({
+          success: false,
+          error: 'Authentication required. Please sign in to change your password.',
+        });
+      }
+      const { currentPassword, newPassword } = req.body || {};
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please provide both your current password and new password.',
+        });
+      }
+      const result = await changeUserPassword(verified.sub, currentPassword, newPassword);
+      if (!result.success) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Helper to check if actor is one of the 4 designated admins (supports all student emails + legacy emails/badges)
   const isAuthorizedAdmin = (badgeOrEmail?: string, pass?: string) => {
     if (!badgeOrEmail) return false;
     const clean = badgeOrEmail.trim().toUpperCase();
     const cleanEmail = badgeOrEmail.trim().toLowerCase();
-    const validBadges = ['CHIEF-ENG-01', '2023MEB003', '2023MEB015', '2023MEB019', 'ME-CSE-0064'];
-    const validEmails = [
-      'sayandipmallickclassf@gmail.com',
-      'rumapolosaha@gmail.com',
-      'nilesh.banik@mech.iiests.ac.in',
-      'soumyajit.chakraborty@mech.iiests.ac.in',
-      'chitrayan.biswas@mech.iiests.ac.in',
-    ];
-    const isBadgeMatch = validBadges.includes(clean);
-    const isEmailMatch = validEmails.includes(cleanEmail);
-    if (!isBadgeMatch && !isEmailMatch) return false;
+    const isAdmin =
+      isDesignatedAdminIdentity(badgeOrEmail) ||
+      clean === 'ME-CSE-0064' ||
+      cleanEmail === 'rumapolosaha@gmail.com';
+    if (!isAdmin) return false;
 
-    // If passcode is provided, check validity
     if (pass) {
       const cleanPass = pass.trim();
-      if (clean === 'CHIEF-ENG-01' || cleanEmail === 'sayandipmallickclassf@gmail.com') {
-        return cleanPass === 'admin123' || cleanPass === 'CHIEF-ENG-01';
+      if (cleanPass.length < 4) return false;
+      if (isSayandipIdentity(badgeOrEmail)) {
+        return cleanPass === 'admin123' || cleanPass === 'CHIEF-ENG-01' || cleanPass === '2023MEB017';
       }
       if (clean === 'ME-CSE-0064' || cleanEmail === 'rumapolosaha@gmail.com') {
         return cleanPass === 'P4458saha' || cleanPass === 'ME-CSE-0064' || cleanPass === 'admin123';
@@ -179,6 +237,12 @@ async function startServer() {
   };
 
   const isRequestAuthorizedAdmin = (req: Request, pass?: string) => {
+    // 1. Primary path: cryptographically verified Admin JWT
+    const verified = extractVerifiedUser(req);
+    if (verified && isDesignatedAdminIdentity(verified)) {
+      return true;
+    }
+    // 2. Fallback for legacy callers without Bearer token
     const candidates = [
       req.body?.adminBadge,
       req.body?.adminEmail,
@@ -426,14 +490,28 @@ async function startServer() {
         reason,
         proposedChanges,
         proposedConfigChanges,
+        proposedLayout,
         proposedStationChanges,
       } = req.body;
 
       // Handle all field aliases seamlessly so no submission ever fails
       const authorName = requestedByName || requesterName || 'Plant Operator';
       const authorBadge = requestedByBadge || requesterBadge || 'ME-OPR';
-      const changeTitle = title || (proposedChanges ? `Adjustment: ${Object.keys(proposedChanges).join(', ')}` : 'Operational Parameter Proposal');
-      const changeDesc = description || reason || (proposedChanges ? `Proposed update: ${JSON.stringify(proposedChanges)}` : 'Parameter adjustments submitted for admin review');
+      const changeTitle =
+        title ||
+        (proposedLayout
+          ? 'Custom Physical Plant Layout Proposal'
+          : proposedChanges
+          ? `Adjustment: ${Object.keys(proposedChanges).join(', ')}`
+          : 'Operational Parameter Proposal');
+      const changeDesc =
+        description ||
+        reason ||
+        (proposedLayout
+          ? `Custom layout update (${proposedLayout.blocks?.length || 0} blocks, ${proposedLayout.connections?.length || 0} connections)`
+          : proposedChanges
+          ? `Proposed update: ${JSON.stringify(proposedChanges)}`
+          : 'Parameter adjustments submitted for admin review');
 
       const created = await createChangeRequest({
         requestedByUserId: requestedByUserId || 'emp-operator',
@@ -446,11 +524,12 @@ async function startServer() {
         organisationId: organisationId || 'iiests-mech',
         organisationName: organisationName || 'Mechanical Engg. Dept., IIESTS',
         title: changeTitle,
-        category: category || 'SHIFT_LOGISTICS',
+        category: category || (proposedLayout ? 'CUSTOM_LAYOUT' : 'SHIFT_LOGISTICS'),
         description: changeDesc,
         reason: reason || changeDesc,
         proposedChanges: proposedChanges || proposedConfigChanges || {},
         proposedConfigChanges: proposedConfigChanges || proposedChanges || {},
+        ...(proposedLayout ? { proposedLayout } : {}),
         proposedStationChanges,
       });
 
@@ -493,6 +572,43 @@ async function startServer() {
     }
   });
 
+  // 5e-2. Delete single Audit Log Entry (STRICTLY Sayandip Mallick ONLY via verified JWT)
+  app.delete('/api/admin/audit-logs/:id', async (req: Request, res: Response) => {
+    try {
+      const verified = extractVerifiedUser(req);
+      if (!verified || !isSayandipIdentity(verified)) {
+        return res.status(403).json({
+          success: false,
+          error: 'ACCESS DENIED: Only Sayandip Mallick (Chief Admin) is authorized to delete audit logs.',
+        });
+      }
+      const result = await deleteAuditLogById(req.params.id, verified);
+      if (result.forbidden) return res.status(403).json(result);
+      if (!result.success) return res.status(404).json(result);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5e-3. Clear all Audit Logs (STRICTLY Sayandip Mallick ONLY via verified JWT)
+  app.delete('/api/admin/audit-logs', async (req: Request, res: Response) => {
+    try {
+      const verified = extractVerifiedUser(req);
+      if (!verified || !isSayandipIdentity(verified)) {
+        return res.status(403).json({
+          success: false,
+          error: 'ACCESS DENIED: Only Sayandip Mallick (Chief Admin) is authorized to clear audit logs.',
+        });
+      }
+      const result = await clearAllAuditLogs(verified);
+      if (result.forbidden) return res.status(403).json(result);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // 5f. Real-Time Physical Asset Live Telemetry Status (Public for Login Portal)
   app.get('/api/twin/live-status', async (req: Request, res: Response) => {
     try {
@@ -504,12 +620,87 @@ async function startServer() {
     }
   });
 
-  // 6. Multi-Tenant Digital Twin State: Load
+  // 5g. Authoritative Server Clock Sync for Bank-Grade Synchronized Live Production Timer
+  app.get('/api/twin/clock-sync', async (req: Request, res: Response) => {
+    try {
+      const orgId = (req.query.orgId as string) || 'iiests-mech';
+      const sync = await getAuthoritativeProductionClock(orgId);
+      res.json({ success: true, ...sync });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5h. Real-Time SSE Stream for Live Production Clock & State Synchronization across all devices
+  app.get('/api/twin/production/stream', async (req: Request, res: Response) => {
+    const orgId = (req.query.orgId as string) || 'iiests-mech';
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const pushClockSync = async () => {
+      try {
+        const sync = await getAuthoritativeProductionClock(orgId);
+        res.write(
+          `data: ${JSON.stringify({
+            type: 'PRODUCTION_CLOCK_SYNC',
+            orgId,
+            serverNowMs: sync.serverNowMs,
+            stateVersion: sync.stateVersion,
+            clockAnchor: sync.clockAnchor,
+          })}\n\n`
+        );
+      } catch {
+        // ignore stream write failure
+      }
+    };
+
+    await pushClockSync();
+
+    const unsubscribe = subscribeServerProductionStateUpdates((payload) => {
+      if (payload.orgId === orgId) {
+        try {
+          res.write(`data: ${JSON.stringify(payload)}\n\n`);
+        } catch {
+          // stream closed
+        }
+      }
+    });
+
+    // Authoritative 2-second bank-grade clock heartbeat so every device stays locked to the exact same second
+    const clockHeartbeat = setInterval(() => {
+      pushClockSync();
+    }, 2000);
+
+    req.on('close', () => {
+      clearInterval(clockHeartbeat);
+      unsubscribe();
+      res.end();
+    });
+  });
+
+  // 6. Multi-Tenant Digital Twin State: Load (Production)
   app.get('/api/twin/state/:orgId', async (req: Request, res: Response) => {
     try {
       const { orgId } = req.params;
       const saved = await getTenantSimulationState(orgId);
-      res.json({ success: true, data: saved });
+      res.json({ success: true, data: saved, serverNowMs: Date.now() });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 6b. Mode-Isolated Digital Twin State: Load (PRODUCTION | SIMULATION | HISTORICAL)
+  app.get('/api/twin/mode-state/:orgId/:mode', async (req: Request, res: Response) => {
+    try {
+      const { orgId } = req.params;
+      const mode = String(req.params.mode || '').toUpperCase() as TwinEnvironment;
+      if (!['PRODUCTION', 'SIMULATION', 'HISTORICAL'].includes(mode)) {
+        return res.status(400).json({ success: false, error: 'Invalid mode. Must be PRODUCTION, SIMULATION, or HISTORICAL.' });
+      }
+      const saved = await getTenantModeState(orgId, mode);
+      res.json({ success: true, mode, data: saved, serverNowMs: Date.now() });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -519,7 +710,7 @@ async function startServer() {
   app.post('/api/twin/state/:orgId', async (req: Request, res: Response) => {
     try {
       const { orgId } = req.params;
-      const { state } = req.body;
+      const { state, broadcastReason, bumpVersion } = req.body;
       if (!state) {
         return res.status(400).json({ success: false, error: 'Missing simulation state in body.' });
       }
@@ -530,8 +721,44 @@ async function startServer() {
           message: `Skipped server persistence for sandbox environment ${state.targetEnvironment}`,
         });
       }
-      const saved = await saveTenantSimulationState(orgId, state);
-      res.json({ success: saved, message: `Digital twin state persisted for tenant ${orgId}` });
+      const saved = await saveTenantSimulationState(orgId, state, {
+        broadcastReason,
+        bumpVersion: Boolean(bumpVersion),
+      });
+      res.json({
+        success: saved,
+        stateVersion: state.stateVersion,
+        serverNowMs: Date.now(),
+        message: `Digital twin state persisted for tenant ${orgId}`,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 7a. Mode-Isolated Digital Twin State: Save (PRODUCTION | SIMULATION | HISTORICAL)
+  app.post('/api/twin/mode-state/:orgId/:mode', async (req: Request, res: Response) => {
+    try {
+      const { orgId } = req.params;
+      const mode = String(req.params.mode || '').toUpperCase() as TwinEnvironment;
+      const { state, broadcastReason, bumpVersion } = req.body;
+      if (!['PRODUCTION', 'SIMULATION', 'HISTORICAL'].includes(mode)) {
+        return res.status(400).json({ success: false, error: 'Invalid mode. Must be PRODUCTION, SIMULATION, or HISTORICAL.' });
+      }
+      if (!state) {
+        return res.status(400).json({ success: false, error: 'Missing simulation state in body.' });
+      }
+      const saved = await saveTenantModeState(orgId, mode, state, {
+        broadcastReason,
+        bumpVersion: Boolean(bumpVersion),
+      });
+      res.json({
+        success: saved,
+        mode,
+        stateVersion: state.stateVersion,
+        serverNowMs: Date.now(),
+        message: `${mode} database persisted for tenant ${orgId}`,
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

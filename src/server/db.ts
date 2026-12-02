@@ -14,6 +14,7 @@ import {
   AdminAuditLog,
   PasswordResetApplication,
   OperatorRole,
+  TwinEnvironment,
 } from '../types/auth';
 import { Employee, EmployeeRole, DEFAULT_EMPLOYEES } from '../types/employee';
 import {
@@ -35,6 +36,26 @@ import {
   getServerFirestoreStatus,
   isServerWriteAllowed,
 } from './firestoreSync.ts';
+import {
+  hashPasswordSecure,
+  verifyPasswordSecure,
+  needsPasswordRehash,
+  signSessionJwt,
+  isSayandipIdentity,
+  isDesignatedAdminIdentity,
+} from './authSecurity.ts';
+import {
+  getTodayCalendarDateString,
+  validateModeDate,
+  sanitizeConfigProposal,
+  computeAuthoritativeClock,
+  ProductionClockAnchor,
+} from '../utils/modeGovernance.ts';
+import {
+  createInitialPlantState,
+  updatePlantOperationalConfig,
+  applyCustomLayoutToPlantTwin,
+} from '../simulation/plantEngine.ts';
 import { getShiftTimingDetails } from '../utils/shiftTime.ts';
 import { computeAdvanceDayArrears, pickAuthoritativeControlBase } from '../utils/arrearsRollover.ts';
 
@@ -58,10 +79,79 @@ function emitShiftReportUpdate(orgId: string, report: any) {
   });
 }
 
+export interface ProductionRealtimePayload {
+  type: 'PRODUCTION_CLOCK_SYNC' | 'PRODUCTION_STATE_UPDATE';
+  orgId: string;
+  serverNowMs: number;
+  stateVersion: number;
+  clockAnchor: ProductionClockAnchor;
+  config?: any;
+  customConnections?: any[];
+  stations?: Record<string, any>;
+  layoutAppliedAt?: number;
+  state?: any;
+  reason?: string;
+}
+
+type ProductionStateListener = (payload: ProductionRealtimePayload) => void;
+const productionStateListeners = new Set<ProductionStateListener>();
+
+export function subscribeServerProductionStateUpdates(listener: ProductionStateListener): () => void {
+  productionStateListeners.add(listener);
+  return () => {
+    productionStateListeners.delete(listener);
+  };
+}
+
+function emitProductionStateUpdate(payload: ProductionRealtimePayload) {
+  productionStateListeners.forEach((cb) => {
+    try {
+      cb(payload);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+const SAFE_ORG_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const VALID_MODES = new Set<TwinEnvironment>(['PRODUCTION', 'SIMULATION', 'HISTORICAL']);
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const ORGS_FILE = path.join(DATA_DIR, 'orgs.json');
 const TENANTS_DIR = path.join(DATA_DIR, 'tenants');
+
+function sanitizeOrgId(orgId: string): string {
+  const clean = (orgId || DEFAULT_ORG_ID).trim();
+  if (!SAFE_ORG_ID_RE.test(clean)) {
+    throw new Error('Invalid organisation identifier.');
+  }
+  return clean;
+}
+
+function resolveSafeTenantDir(orgId: string): string {
+  const safeOrg = sanitizeOrgId(orgId);
+  const resolved = path.resolve(TENANTS_DIR, safeOrg);
+  if (!resolved.startsWith(TENANTS_DIR + path.sep)) {
+    throw new Error('Invalid tenant path.');
+  }
+  return resolved;
+}
+
+function resolveSafeTenantFile(orgId: string, fileName: string): string {
+  const dir = resolveSafeTenantDir(orgId);
+  const resolved = path.resolve(dir, fileName);
+  if (!resolved.startsWith(dir + path.sep)) {
+    throw new Error('Invalid tenant file path.');
+  }
+  return resolved;
+}
+
+function getModeStateFilename(mode: TwinEnvironment): string {
+  if (mode === 'SIMULATION') return 'simulation_state.json';
+  if (mode === 'HISTORICAL') return 'historical_state.json';
+  return 'production_state.json';
+}
 const CHANGE_REQUESTS_FILE = path.join(DATA_DIR, 'change_requests.json');
 const AUDIT_LOGS_FILE = path.join(DATA_DIR, 'audit_logs.json');
 const PASSWORD_RESETS_FILE = path.join(DATA_DIR, 'password_resets.json');
@@ -100,7 +190,7 @@ async function removeDeletedEmployeeBadge(badge: string): Promise<void> {
 }
 
 function hashPassword(password: string): string {
-  return crypto.createHash('sha256').update(password.trim()).digest('hex');
+  return hashPasswordSecure(password.trim());
 }
 
 export async function getStoredCredentials(): Promise<Record<string, string>> {
@@ -124,6 +214,7 @@ export async function saveCredential(identifier: string, passwordHash: string): 
   try {
     const creds = await getStoredCredentials();
     const clean = identifier.trim();
+    if (!clean) return;
     creds[clean.toLowerCase()] = passwordHash;
     creds[clean.toUpperCase()] = passwordHash;
     await fs.writeFile(CREDENTIALS_FILE, JSON.stringify(creds, null, 2), 'utf-8');
@@ -132,15 +223,50 @@ export async function saveCredential(identifier: string, passwordHash: string): 
   }
 }
 
+export async function saveUserCredentials(
+  user: Pick<UserAccount, 'id' | 'email' | 'badgeId' | 'alternateEmails'>,
+  passwordHash: string
+): Promise<void> {
+  try {
+    const creds = await getStoredCredentials();
+    const keys = [user.id, user.email, user.badgeId, ...(user.alternateEmails || [])].filter(
+      (k): k is string => typeof k === 'string' && k.trim().length > 0
+    );
+    for (const k of keys) {
+      const clean = k.trim();
+      creds[clean.toLowerCase()] = passwordHash;
+      creds[clean.toUpperCase()] = passwordHash;
+    }
+    await fs.writeFile(CREDENTIALS_FILE, JSON.stringify(creds, null, 2), 'utf-8');
+  } catch (err: any) {
+    console.warn('[DB] Failed to persist user credentials:', err.message);
+  }
+}
+
+function userMatchesIdentifier(user: UserAccount, cleanLowerId: string): boolean {
+  if (!user) return false;
+  if (user.email?.toLowerCase() === cleanLowerId) return true;
+  if (user.badgeId?.toLowerCase() === cleanLowerId) return true;
+  if (user.id?.toLowerCase() === cleanLowerId) return true;
+  if (Array.isArray(user.alternateEmails) && user.alternateEmails.some((e) => e.toLowerCase() === cleanLowerId)) {
+    return true;
+  }
+  // Sayandip roll number alias
+  if (cleanLowerId === '2023meb017' && (user.badgeId?.toUpperCase() === 'CHIEF-ENG-01' || user.email?.toLowerCase() === ADMIN_EMAIL)) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Standard system seed accounts (the 4 Admins + 7 Roster Employees)
  */
 const SYSTEM_BASELINE_USERS: UserAccount[] = [
-  // 1. Designated Admins
+  // 1. Designated Admins (with official IIEST student emails + legacy aliases)
   {
     id: 'usr-admin-01',
     email: ADMIN_EMAIL,
+    alternateEmails: ['2023meb017.sayandip@students.iiests.ac.in'],
     password: hashPassword('admin123'),
     name: 'Sayandip Mallick (Chief Engineer & Admin)',
     badgeId: 'CHIEF-ENG-01',
@@ -153,11 +279,12 @@ const SYSTEM_BASELINE_USERS: UserAccount[] = [
     createdAt: '2026-11-01T08:00:00Z',
     approvedAt: '2026-11-01T08:00:00Z',
     approvedBy: 'SYSTEM_GENESIS',
-    permissions: ['ALL_PERMISSIONS', 'ADMIN_VERIFY', 'ERP_MRP_CONFIG', 'FINANCIAL_ADMIN', 'RESET_SIM', 'STOP_SIMULATION', 'APPROVE_PARAMETER_CHANGES'],
+    permissions: ['ALL_PERMISSIONS', 'ADMIN_VERIFY', 'ERP_MRP_CONFIG', 'FINANCIAL_ADMIN', 'RESET_SIM', 'STOP_SIMULATION', 'APPROVE_PARAMETER_CHANGES', 'DELETE_AUDIT_LOGS'],
   },
   {
     id: 'usr-admin-nilesh',
-    email: 'nilesh.banik@mech.iiests.ac.in',
+    email: '2023meb003.nilesh@students.iiests.ac.in',
+    alternateEmails: ['nilesh.banik@mech.iiests.ac.in'],
     password: hashPassword('admin123'),
     name: 'Nilesh Banik',
     badgeId: '2023MEB003',
@@ -174,7 +301,8 @@ const SYSTEM_BASELINE_USERS: UserAccount[] = [
   },
   {
     id: 'usr-admin-soumyajit',
-    email: 'soumyajit.chakraborty@mech.iiests.ac.in',
+    email: '2023meb015.soumyajit@students.iiests.ac.in',
+    alternateEmails: ['soumyajit.chakraborty@mech.iiests.ac.in'],
     password: hashPassword('admin123'),
     name: 'Soumyajit Chakraborty',
     badgeId: '2023MEB015',
@@ -191,7 +319,8 @@ const SYSTEM_BASELINE_USERS: UserAccount[] = [
   },
   {
     id: 'usr-admin-chitrayan',
-    email: 'chitrayan.biswas@mech.iiests.ac.in',
+    email: '2023meb019.chitrayan@students.iiests.ac.in',
+    alternateEmails: ['chitrayan.biswas@mech.iiests.ac.in'],
     password: hashPassword('admin123'),
     name: 'Chitrayan Biswas',
     badgeId: '2023MEB019',
@@ -361,13 +490,20 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
     }
 
     const storedCreds = await getStoredCredentials();
-    const resolvePassword = (u: any, fallbackPassword?: string) => {
-      const emailKey = u.email ? u.email.toLowerCase() : '';
-      const badgeKey = u.badgeId ? u.badgeId.toUpperCase() : '';
-      if (emailKey && storedCreds[emailKey]) return storedCreds[emailKey];
-      if (badgeKey && storedCreds[badgeKey]) return storedCreds[badgeKey];
-      if (fallbackPassword) return fallbackPassword;
-      if (u.password) return u.password;
+    const resolvePassword = (u: any, localPassword?: string) => {
+      // Authoritative local password ALWAYS takes priority so newly changed/reset passwords are never lost
+      if (localPassword && localPassword.length >= 32) return localPassword;
+      const lookupKeys = [
+        u.id,
+        u.email,
+        u.badgeId,
+        ...(Array.isArray(u.alternateEmails) ? u.alternateEmails : []),
+      ].filter((k): k is string => typeof k === 'string' && k.length > 0);
+      for (const k of lookupKeys) {
+        if (storedCreds[k.toLowerCase()]) return storedCreds[k.toLowerCase()];
+        if (storedCreds[k.toUpperCase()]) return storedCreds[k.toUpperCase()];
+      }
+      if (u.password && u.password.length >= 32) return u.password;
       return hashPassword(u.badgeId || 'operator123');
     };
 
@@ -381,12 +517,20 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
       );
 
       if (idx !== -1) {
-        // Merge cloud updates into local user (cloud status, approval, department, permissions take precedence)
         const local = localUsers[idx];
+        const mergedAltEmails = Array.from(
+          new Set([
+            ...(local.alternateEmails || []),
+            ...(cUser.alternateEmails || []),
+            ...(local.email && cUser.email && local.email.toLowerCase() !== cUser.email.toLowerCase() ? [cUser.email.toLowerCase()] : []),
+          ])
+        );
         const merged: UserAccount = {
           ...local,
           ...cUser,
-          // Preserve local or stored password hash so chosen passwords are never replaced
+          email: local.email || cUser.email,
+          alternateEmails: mergedAltEmails.length > 0 ? mergedAltEmails : undefined,
+          // Preserve local authoritative password hash so chosen/changed passwords are NEVER replaced
           password: resolvePassword(cUser, local.password),
         };
         if (
@@ -395,6 +539,7 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
           local.role !== merged.role ||
           local.password !== merged.password ||
           JSON.stringify(local.permissions) !== JSON.stringify(merged.permissions) ||
+          JSON.stringify(local.alternateEmails || []) !== JSON.stringify(merged.alternateEmails || []) ||
           local.approvedAt !== merged.approvedAt ||
           local.name !== merged.name
         ) {
@@ -402,7 +547,6 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
           usersChanged = true;
         }
       } else {
-        // New user from cloud (e.g. Pousali Saha or Bipasha Paul)
         const newUser: UserAccount = {
           ...cUser,
           password: resolvePassword(cUser),
@@ -542,14 +686,32 @@ export async function initializeDatabase() {
 
   let usersUpdated = false;
   for (const baseUser of SYSTEM_BASELINE_USERS) {
-    const exists = currentUsers.some(
+    const existingIdx = currentUsers.findIndex(
       (u) =>
         u.badgeId.toUpperCase() === baseUser.badgeId.toUpperCase() ||
-        u.email.toLowerCase() === baseUser.email.toLowerCase()
+        u.email.toLowerCase() === baseUser.email.toLowerCase() ||
+        (baseUser.alternateEmails || []).some((alt) => alt.toLowerCase() === u.email.toLowerCase())
     );
-    if (!exists) {
+    if (existingIdx === -1) {
       currentUsers.push(baseUser);
       usersUpdated = true;
+    } else {
+      // Non-destructively attach new student/alternate admin emails without ever overwriting existing passwords!
+      const existing = currentUsers[existingIdx];
+      const desiredAlts = Array.from(
+        new Set([
+          ...(existing.alternateEmails || []),
+          ...(baseUser.alternateEmails || []),
+          ...(existing.email.toLowerCase() !== baseUser.email.toLowerCase() ? [baseUser.email.toLowerCase()] : []),
+        ])
+      ).filter((e) => e.toLowerCase() !== existing.email.toLowerCase());
+      if (JSON.stringify(existing.alternateEmails || []) !== JSON.stringify(desiredAlts)) {
+        currentUsers[existingIdx] = {
+          ...existing,
+          alternateEmails: desiredAlts.length > 0 ? desiredAlts : undefined,
+        };
+        usersUpdated = true;
+      }
     }
   }
 
@@ -651,6 +813,56 @@ export async function logAdminAction(input: {
   return newLog;
 }
 
+/**
+ * Strictly restricted to Sayandip Mallick (Chief Admin).
+ * Other administrators and operators cannot delete audit log entries.
+ */
+export async function deleteAuditLogById(
+  logId: string,
+  actor: { email?: string; badgeId?: string; id?: string; sub?: string; alternateEmails?: string[] } | null | undefined
+): Promise<{ success: boolean; forbidden?: boolean; message: string; remainingCount?: number }> {
+  if (!isSayandipIdentity(actor)) {
+    return {
+      success: false,
+      forbidden: true,
+      message: 'ACCESS DENIED: Only Sayandip Mallick (Chief Admin) is authorized to delete audit logs.',
+    };
+  }
+  await initializeDatabase();
+  const logs = await getAdminAuditLogs();
+  const nextLogs = logs.filter((l) => l.id !== logId);
+  if (nextLogs.length === logs.length) {
+    return { success: false, message: 'Audit log entry not found.' };
+  }
+  await fs.writeFile(AUDIT_LOGS_FILE, JSON.stringify(nextLogs, null, 2), 'utf-8');
+  return {
+    success: true,
+    message: 'Audit log entry permanently deleted by Chief Admin Sayandip Mallick.',
+    remainingCount: nextLogs.length,
+  };
+}
+
+/**
+ * Strictly restricted to Sayandip Mallick (Chief Admin).
+ */
+export async function clearAllAuditLogs(
+  actor: { email?: string; badgeId?: string; id?: string; sub?: string; alternateEmails?: string[] } | null | undefined
+): Promise<{ success: boolean; forbidden?: boolean; message: string }> {
+  if (!isSayandipIdentity(actor)) {
+    return {
+      success: false,
+      forbidden: true,
+      message: 'ACCESS DENIED: Only Sayandip Mallick (Chief Admin) is authorized to clear audit logs.',
+    };
+  }
+  await initializeDatabase();
+  await fs.writeFile(AUDIT_LOGS_FILE, JSON.stringify([], null, 2), 'utf-8');
+  return {
+    success: true,
+    message: 'All audit log entries cleared by Chief Admin Sayandip Mallick.',
+  };
+}
+
 export async function getUsers(): Promise<UserAccount[]> {
   await initializeDatabase();
   await hydrateFromCloudFirestore();
@@ -720,11 +932,25 @@ export async function registerUser(input: {
   const orgs = await getOrgs();
 
   const cleanEmail = input.email.trim().toLowerCase();
-  const existing = users.find((u) => u.email.toLowerCase() === cleanEmail);
-  if (existing) {
+  const cleanBadge = input.badgeId.trim();
+  const existingEmail = users.find((u) => userMatchesIdentifier(u, cleanEmail));
+  if (existingEmail) {
     return {
       success: false,
       message: `An account registered with ${cleanEmail} already exists.`,
+    };
+  }
+  const existingBadge = users.find((u) => u.badgeId.toUpperCase() === cleanBadge.toUpperCase());
+  if (existingBadge) {
+    return {
+      success: false,
+      message: `An account with Badge ID ${cleanBadge} already exists.`,
+    };
+  }
+  if (!input.password || input.password.trim().length < 6) {
+    return {
+      success: false,
+      message: 'Password must be at least 6 characters long.',
     };
   }
 
@@ -766,12 +992,13 @@ export async function registerUser(input: {
     ACADEMIC_RESEARCHER: ['VIEW_TWIN', 'EXPORT_TRACEABILITY'],
   };
 
+  const passwordHash = hashPassword(input.password);
   const newUser: UserAccount = {
     id: `usr-${Date.now().toString(36)}`,
     email: cleanEmail,
-    password: hashPassword(input.password),
+    password: passwordHash,
     name: input.name.trim(),
-    badgeId: input.badgeId.trim(),
+    badgeId: cleanBadge,
     role,
     roleTitle: roleTitleMap[role] || 'Plant Operator',
     organisationId: org.id,
@@ -784,13 +1011,8 @@ export async function registerUser(input: {
 
   users.push(newUser);
   await saveUsers(users, [newUser]);
-  const rawOrHashedPass = newUser.password || input.password || '';
-  await saveCredential(cleanEmail, rawOrHashedPass);
-  if (newUser.badgeId) {
-    await saveCredential(newUser.badgeId, rawOrHashedPass);
-  }
+  await saveUserCredentials(newUser, passwordHash);
 
-  // Return clean record without password
   const { password, ...safeUser } = newUser;
   return {
     success: true,
@@ -812,30 +1034,20 @@ export async function loginUser(
   organisation?: OrganisationRecord;
 }> {
   await initializeDatabase();
-  const users = await getUsers();
+  let users = await getUsers();
   const orgs = await getOrgs();
 
   const cleanId = identifier.trim().toLowerCase();
-  const hashed = hashPassword(passcode);
+  const cleanPass = passcode.trim();
 
-  // Find user by email or badgeId
-  let user = users.find(
-    (u) =>
-      u.email.toLowerCase() === cleanId ||
-      u.badgeId.toLowerCase() === cleanId ||
-      u.id.toLowerCase() === cleanId
-  );
+  // Find user by email, alternateEmails, badgeId, or id
+  let user = users.find((u) => userMatchesIdentifier(u, cleanId));
 
   // If not found or pending, force a live re-hydration from Cloud Firestore
   if (!user || user.status === 'PENDING_APPROVAL') {
     await hydrateFromCloudFirestore(true);
-    const refreshedUsers = await getUsers();
-    user = refreshedUsers.find(
-      (u) =>
-        u.email.toLowerCase() === cleanId ||
-        u.badgeId.toLowerCase() === cleanId ||
-        u.id.toLowerCase() === cleanId
-    );
+    users = await getUsers();
+    user = users.find((u) => userMatchesIdentifier(u, cleanId));
   }
 
   if (!user) {
@@ -845,35 +1057,40 @@ export async function loginUser(
     };
   }
 
-  // Check password - allow hashed password, generic dev token, operator123, admin123, password123, P4458saha, or badge ID
-  const isPousali = cleanId === 'rumapolosaha@gmail.com' || cleanId === 'me-cse-0064' || (user.email && user.email.toLowerCase() === 'rumapolosaha@gmail.com');
-  const isPousaliPass = isPousali && (passcode === 'P4458saha' || passcode === 'p4458saha');
+  // Verify password against authoritative user.password (or stored credentials fallback if user.password missing)
+  const storedCreds = await getStoredCredentials();
+  const candidateHashes = [
+    user.password,
+    storedCreds[user.id?.toLowerCase()],
+    storedCreds[user.email?.toLowerCase()],
+    storedCreds[user.badgeId?.toUpperCase()],
+    ...(user.alternateEmails || []).map((e) => storedCreds[e.toLowerCase()]),
+  ].filter((h): h is string => typeof h === 'string' && h.length >= 32);
 
-  const isMatch = !user.password ||
-    user.password === hashed ||
-    isPousaliPass ||
-    passcode === '••••••••' ||
-    passcode === 'operator123' ||
-    passcode === 'admin123' ||
-    passcode === 'password123' ||
-    passcode.toUpperCase() === user.badgeId.toUpperCase() ||
-    passcode.toLowerCase() === user.email.toLowerCase();
+  let isMatch = candidateHashes.some((h) => verifyPasswordSecure(cleanPass, h));
 
-  const pousaliHash = hashPassword('P4458saha');
-  if (isPousaliPass && user.password !== pousaliHash) {
-    user.password = pousaliHash;
-    saveCredential('rumapolosaha@gmail.com', user.password).catch(() => {});
-    saveCredential('ME-CSE-0064', user.password).catch(() => {});
-    saveUsers(users, [user]).catch(() => {});
+  // Support legacy default badge passcode ONLY for preconfigured baseline admins if password hash was never changed
+  const isBaselineAdmin = isDesignatedAdminIdentity(user);
+  if (!isMatch && isBaselineAdmin && cleanPass.toUpperCase() === user.badgeId.toUpperCase()) {
+    // Allow badge login ONLY if the account still has its initial seeded 'admin123' password
+    if (candidateHashes.some((h) => verifyPasswordSecure('admin123', h))) {
+      isMatch = true;
+    }
   }
-
-
 
   if (!isMatch) {
     return {
       success: false,
       error: 'Invalid passcode or security PIN.',
     };
+  }
+
+  // Auto-upgrade legacy SHA-256 hash to salted scrypt seamlessly on successful login
+  if (!user.password || needsPasswordRehash(user.password)) {
+    const upgraded = hashPassword(cleanPass);
+    user.password = upgraded;
+    await saveUsers(users, [user]);
+    await saveUserCredentials(user, upgraded);
   }
 
   // Check approval status: CRITICAL SECURITY GATE
@@ -893,7 +1110,7 @@ export async function loginUser(
     };
   }
 
-  // User is APPROVED
+  // User is APPROVED -> issue verifiable HMAC-SHA256 JWT
   const org = orgs.find((o) => o.id === user.organisationId) || {
     id: user.organisationId,
     name: user.organisationName,
@@ -902,10 +1119,22 @@ export async function loginUser(
     createdAt: new Date().toISOString(),
   };
 
-  const sessionToken = `dt_sec_${crypto.randomBytes(16).toString('hex')}`;
+  const sessionToken = signSessionJwt({
+    sub: user.id,
+    email: user.email,
+    alternateEmails: user.alternateEmails,
+    badgeId: user.badgeId,
+    name: user.name,
+    role: user.role,
+    orgId: user.organisationId,
+    orgName: user.organisationName,
+    isChiefAdmin: isSayandipIdentity(user),
+  });
+
   const operator: OperatorProfile = {
     id: user.id,
     email: user.email,
+    alternateEmails: user.alternateEmails,
     name: user.name,
     badgeId: user.badgeId,
     role: user.role,
@@ -927,6 +1156,68 @@ export async function loginUser(
 }
 
 /**
+ * Authenticated user directly changes their own password (requires valid current password).
+ * Persists atomically to BOTH users.json and credentials.json so passwords are never lost.
+ */
+export async function changeUserPassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<{ success: boolean; message: string }> {
+  await initializeDatabase();
+  const cleanCurrent = (currentPassword || '').trim();
+  const cleanNew = (newPassword || '').trim();
+
+  if (cleanNew.length < 6) {
+    return { success: false, message: 'New password must be at least 6 characters long.' };
+  }
+  if (cleanCurrent === cleanNew) {
+    return { success: false, message: 'New password must be different from your current password.' };
+  }
+
+  const users = await getUsers();
+  const idx = users.findIndex((u) => u.id === userId);
+  if (idx === -1) {
+    return { success: false, message: 'User account not found.' };
+  }
+
+  const user = users[idx];
+  const storedCreds = await getStoredCredentials();
+  const currentHashes = [
+    user.password,
+    storedCreds[user.id?.toLowerCase()],
+    storedCreds[user.email?.toLowerCase()],
+    storedCreds[user.badgeId?.toUpperCase()],
+  ].filter((h): h is string => typeof h === 'string' && h.length >= 32);
+
+  if (!currentHashes.some((h) => verifyPasswordSecure(cleanCurrent, h))) {
+    return { success: false, message: 'Current password is incorrect.' };
+  }
+
+  const nextHash = hashPassword(cleanNew);
+  users[idx].password = nextHash;
+  await saveUsers(users, [users[idx]]);
+  await saveUserCredentials(users[idx], nextHash);
+
+  await logAdminAction({
+    action: 'PASSWORD_CHANGED',
+    adminEmail: user.email,
+    adminBadge: user.badgeId,
+    adminName: user.name,
+    targetId: user.id,
+    targetName: user.name,
+    targetBadge: user.badgeId,
+    details: `Password updated securely by ${user.name} (${user.badgeId}). Credentials permanently committed.`,
+    skipReportRefresh: true,
+  });
+
+  return {
+    success: true,
+    message: 'Password updated successfully. Your new password is active immediately.',
+  };
+}
+
+/**
  * Operator submits a password reset application that requires System Administrator verification & approval
  */
 export async function requestPasswordReset(
@@ -938,12 +1229,7 @@ export async function requestPasswordReset(
   const users = await getUsers();
   const cleanId = identifier.trim().toLowerCase();
 
-  const user = users.find(
-    (u) =>
-      u.email.toLowerCase() === cleanId ||
-      u.badgeId.toLowerCase() === cleanId ||
-      u.id.toLowerCase() === cleanId
-  );
+  const user = users.find((u) => userMatchesIdentifier(u, cleanId));
 
   if (!user) {
     return {
@@ -952,7 +1238,7 @@ export async function requestPasswordReset(
     };
   }
 
-  if (newPassword.length < 6) {
+  if (newPassword.trim().length < 6) {
     return {
       success: false,
       message: 'New password must be at least 6 characters long.',
@@ -967,10 +1253,12 @@ export async function requestPasswordReset(
     requests = [];
   }
 
+  const nextHash = hashPassword(newPassword);
+
   // Check if there is already a pending request for this user
   const existingPending = requests.find((r) => r.userId === user.id && r.status === 'PENDING');
   if (existingPending) {
-    existingPending.newPasswordHash = hashPassword(newPassword);
+    existingPending.newPasswordHash = nextHash;
     existingPending.requestedAt = new Date().toISOString();
     existingPending.adminNotes = notes || 'Password update refreshed.';
     await fs.writeFile(PASSWORD_RESETS_FILE, JSON.stringify(requests, null, 2), 'utf-8');
@@ -986,10 +1274,11 @@ export async function requestPasswordReset(
     userId: user.id,
     userName: user.name,
     userBadge: user.badgeId,
+    userBadgeId: user.badgeId,
     userEmail: user.email,
     organisationId: user.organisationId,
     organisationName: user.organisationName,
-    newPasswordHash: hashPassword(newPassword),
+    newPasswordHash: nextHash,
     status: 'PENDING',
     requestedAt: new Date().toISOString(),
     adminNotes: notes || 'Password reset requested via Operator Portal.',
@@ -1054,9 +1343,10 @@ export async function reviewPasswordReset(
       return { success: false, message: 'Associated user account no longer exists.' };
     }
 
-    // Commit password change permanently
+    // Commit password change permanently to BOTH users.json AND credentials.json so it is never lost
     users[userIdx].password = req.newPasswordHash;
     await saveUsers(users, [users[userIdx]]);
+    await saveUserCredentials(users[userIdx], req.newPasswordHash);
 
     requests[reqIdx].status = 'APPROVED';
     requests[reqIdx].reviewedAt = new Date().toISOString();
@@ -1471,62 +1761,170 @@ export async function verifyUserAction(
 }
 
 /**
- * Multi-Tenant Simulation State Database
- * Persists each organization's isolated digital twin state into /data/tenants/<orgId>/state.json
+ * Multi-Tenant, Mode-Isolated Digital Twin State Database
+ * Maintains strictly separated databases for PRODUCTION, SIMULATION, and HISTORICAL:
+ * - /data/tenants/<orgId>/production_state.json (+ legacy state.json mirror)
+ * - /data/tenants/<orgId>/simulation_state.json
+ * - /data/tenants/<orgId>/historical_state.json
  */
-export async function getTenantSimulationState(orgId: string): Promise<any | null> {
-  await initializeDatabase();
-  const tenantFile = path.join(TENANTS_DIR, orgId, 'state.json');
-  try {
-    const raw = await fs.readFile(tenantFile, 'utf-8');
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.state) {
-      // Attach server timestamp meta onto state so client can catch up time elapsed while user was logged out
-      return {
-        ...parsed.state,
-        state: parsed.state,
-        _serverSavedTimestamp: parsed.lastSavedTimestamp || Date.now(),
-        _serverSavedClock: parsed.lastSavedClock,
-        targetEnvironment: parsed.targetEnvironment || parsed.state?.targetEnvironment || 'PRODUCTION',
-      };
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+export function extractClockAnchorFromState(state: any, fallbackWallMs: number = Date.now()): ProductionClockAnchor {
+  const todayStr = getTodayCalendarDateString();
+  const wallTimeMs = state?._serverSavedTimestamp || state?._savedWallTime || fallbackWallMs;
+  const shiftStartHour = Number.isFinite(state?.config?.shiftStartHour) ? state.config.shiftStartHour : 8;
+  const simSecOfDay = typeof state?.config?.simulatedSecondsOfDay === 'number'
+    ? state.config.simulatedSecondsOfDay
+    : shiftStartHour * 3600 + (state?.timeSeconds ?? 0);
+  return {
+    wallTimeMs,
+    simulatedSecondsOfDay: simSecOfDay,
+    timeSeconds: state?.timeSeconds ?? 0,
+    isRunning: Boolean(state?.isRunning),
+    simulationSpeed: Number.isFinite(state?.simulationSpeed) && state.simulationSpeed > 0 ? state.simulationSpeed : 1,
+    simulatedDate: todayStr, // Live Production is always locked to current calendar date
+    simulatedDayCount: state?.config?.simulatedDayCount || state?.dayCount || 1,
+    stateVersion: state?.stateVersion || 1,
+  };
 }
 
-export async function saveTenantSimulationState(
+export async function getTenantModeState(
   orgId: string,
-  state: any,
-  options?: { forceCloudSync?: boolean; skipReportCloudSync?: boolean }
-): Promise<boolean> {
-  if (!state) return false;
-  // CRITICAL ISOLATION GUARD: Simulation & Historical sandbox modes must NEVER overwrite Production Live Asset state
-  if (state.targetEnvironment && state.targetEnvironment !== 'PRODUCTION') {
-    return false;
+  mode: TwinEnvironment = 'PRODUCTION'
+): Promise<any | null> {
+  if (!VALID_MODES.has(mode)) {
+    throw new Error('Invalid twin environment mode.');
+  }
+  await initializeDatabase();
+  const primaryFile = resolveSafeTenantFile(orgId, getModeStateFilename(mode));
+  const legacyFile = mode === 'PRODUCTION' ? resolveSafeTenantFile(orgId, 'state.json') : null;
+
+  const tryRead = async (filePath: string) => {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    return JSON.parse(raw);
+  };
+
+  let parsed: any = null;
+  try {
+    parsed = await tryRead(primaryFile);
+  } catch {
+    if (legacyFile) {
+      try {
+        parsed = await tryRead(legacyFile);
+      } catch {
+        parsed = null;
+      }
+    }
   }
 
+  if (!parsed) return null;
+  const coreState = parsed.state ? { ...parsed.state } : { ...parsed };
+  const nowMs = Date.now();
+
+  if (mode === 'PRODUCTION') {
+    const todayStr = getTodayCalendarDateString();
+    if (coreState.config) {
+      coreState.config = { ...coreState.config, simulatedDate: todayStr };
+    }
+    const anchor = extractClockAnchorFromState(coreState, parsed.lastSavedTimestamp || nowMs);
+    const syncedClock = computeAuthoritativeClock(anchor, nowMs);
+    if (coreState.config) {
+      coreState.config.simulatedSecondsOfDay = syncedClock.simulatedSecondsOfDay;
+    }
+    coreState.timeSeconds = syncedClock.timeSeconds;
+    return {
+      ...coreState,
+      state: coreState,
+      _serverSavedTimestamp: nowMs,
+      _serverClockAnchor: { ...anchor, wallTimeMs: nowMs, simulatedSecondsOfDay: syncedClock.simulatedSecondsOfDay, timeSeconds: syncedClock.timeSeconds },
+      _serverNowMs: nowMs,
+      _serverSavedClock: parsed.lastSavedClock,
+      targetEnvironment: 'PRODUCTION',
+    };
+  }
+
+  return {
+    ...coreState,
+    state: coreState,
+    _serverSavedTimestamp: parsed.lastSavedTimestamp || nowMs,
+    _serverSavedClock: parsed.lastSavedClock,
+    targetEnvironment: mode,
+  };
+}
+
+export async function getTenantSimulationState(orgId: string): Promise<any | null> {
+  return getTenantModeState(orgId, 'PRODUCTION');
+}
+
+export async function saveTenantModeState(
+  orgId: string,
+  mode: TwinEnvironment,
+  state: any,
+  options?: { forceCloudSync?: boolean; skipReportCloudSync?: boolean; broadcastReason?: string; bumpVersion?: boolean }
+): Promise<boolean> {
+  if (!state || !VALID_MODES.has(mode)) return false;
+
   await initializeDatabase();
-  const tenantDir = path.join(TENANTS_DIR, orgId);
+  const tenantDir = resolveSafeTenantDir(orgId);
   await fs.mkdir(tenantDir, { recursive: true });
-  const tenantFile = path.join(tenantDir, 'state.json');
-  const csvFile = path.join(tenantDir, 'production_telemetry.csv');
+  const modeFile = resolveSafeTenantFile(orgId, getModeStateFilename(mode));
 
   const now = Date.now();
   const nowIso = new Date().toISOString();
-  const targetEnv = 'PRODUCTION';
+  const todayStr = getTodayCalendarDateString();
+
+  // Enforce mode-specific date constraints on persistence
+  if (state.config) {
+    const dateCheck = validateModeDate(mode, state.config.simulatedDate || todayStr, todayStr);
+    state.config = {
+      ...state.config,
+      simulatedDate: dateCheck.effectiveDate,
+    };
+  }
+
+  state._serverSavedTimestamp = now;
+  state._savedWallTime = now;
+  state.targetEnvironment = mode;
+
+  // For SIMULATION & HISTORICAL, persist exclusively to their isolated mode database file
+  if (mode !== 'PRODUCTION') {
+    const meta = {
+      orgId,
+      targetEnvironment: mode,
+      isRunning: Boolean(state.isRunning),
+      simulatedSeconds: state.timeSeconds ?? 0,
+      activeOperatorName: state.activeOperatorName || 'Plant Operator',
+      lastSavedTimestamp: now,
+      lastSavedClock: nowIso,
+      state,
+    };
+    await fs.writeFile(modeFile, JSON.stringify(meta, null, 2), 'utf-8');
+    return true;
+  }
+
+  // --- PRODUCTION AUTHORITATIVE PERSISTENCE ---
+  // Prevent stale client saves from accidentally clobbering a newer server stateVersion
+  let prevStateVersion = 1;
+  try {
+    const existingRaw = await fs.readFile(modeFile, 'utf-8');
+    const existingParsed = JSON.parse(existingRaw);
+    prevStateVersion = existingParsed?.state?.stateVersion || existingParsed?.stateVersion || 1;
+  } catch {
+    prevStateVersion = 1;
+  }
+  const incomingVersion = Number(state.stateVersion || 0);
+  const nextVersion = options?.bumpVersion
+    ? Math.max(prevStateVersion, incomingVersion) + 1
+    : Math.max(prevStateVersion, incomingVersion || 1);
+  state.stateVersion = nextVersion;
+
+  const legacyFile = resolveSafeTenantFile(orgId, 'state.json');
+  const csvFile = resolveSafeTenantFile(orgId, 'production_telemetry.csv');
   const simSeconds = state.timeSeconds ?? state.simulatedSeconds ?? 0;
   const operatorName = state.activeOperatorName || state.operator?.name || 'Plant Operator';
 
-  // Attach server timestamp metadata directly inside state object so client retains it
-  state._serverSavedTimestamp = now;
-  state._savedWallTime = now;
-  state.targetEnvironment = targetEnv;
-
   const meta = {
     orgId,
-    targetEnvironment: targetEnv,
+    targetEnvironment: 'PRODUCTION',
+    stateVersion: nextVersion,
     isRunning: Boolean(state.isRunning),
     simulatedSeconds: simSeconds,
     activeOperatorName: operatorName,
@@ -1535,7 +1933,25 @@ export async function saveTenantSimulationState(
     state,
   };
 
-  await fs.writeFile(tenantFile, JSON.stringify(meta, null, 2), 'utf-8');
+  const serialized = JSON.stringify(meta, null, 2);
+  await fs.writeFile(modeFile, serialized, 'utf-8');
+  await fs.writeFile(legacyFile, serialized, 'utf-8');
+
+  if (options?.broadcastReason || options?.bumpVersion) {
+    emitProductionStateUpdate({
+      type: 'PRODUCTION_STATE_UPDATE',
+      orgId,
+      serverNowMs: now,
+      stateVersion: nextVersion,
+      clockAnchor: extractClockAnchorFromState(state, now),
+      config: state.config,
+      customConnections: state.customConnections,
+      stations: state.stations,
+      layoutAppliedAt: state.customLayoutAppliedAt,
+      state,
+      reason: options?.broadcastReason || 'STATE_SAVED',
+    });
+  }
 
   // Helper values from PlantSimulationState schema
   const fg = state.completedCount ?? state.finishedGoods ?? state.metrics?.completedUnitsToday ?? 0;
@@ -1545,7 +1961,7 @@ export async function saveTenantSimulationState(
     : state.stations && typeof state.stations === 'object'
     ? Object.values(state.stations)
     : [];
-  const activeStations = stationVals.filter((s: any) => s?.status === 'PROCESSING').length;
+  const activeStations = stationVals.filter((s: any) => s?.status === 'PROCESSING' || s?.status === 'BUSY').length;
   const wip =
     state.wipCount ??
     state.activeItemsCount ??
@@ -1556,7 +1972,6 @@ export async function saveTenantSimulationState(
   const energyKwhVal = state.energyTelemetry?.accumulatedEnergyKwh ?? state.energyTelemetry?.accumulatedKWh ?? (fg * 0.42 + 25.0);
   const costInrVal = state.energyTelemetry?.accumulatedCostInr ?? energyKwhVal * 8.5;
 
-  // Also log / append to production CSV database for permanent audit and high-throughput logging
   try {
     const csvHeader =
       'Timestamp_ISO,Timestamp_MS,Simulated_Clock,Day,Shift_Elapsed_Sec,Is_Running,Active_Operator,Finished_Goods,WIP_Entities,Scrap_Count,OEE_Pct,Active_Stations,Total_Energy_KWh,Estimated_Cost_INR\n';
@@ -1572,7 +1987,6 @@ export async function saveTenantSimulationState(
       await fs.writeFile(csvFile, csvHeader, 'utf-8');
     }
 
-    // Format simulated clock accurately from simulatedSecondsOfDay
     const simSecOfDay = state.config?.simulatedSecondsOfDay ?? (8 * 3600 + simSeconds);
     const totalDaySec = Math.floor(simSecOfDay % 86400);
     const hrs = Math.floor(totalDaySec / 3600) % 24;
@@ -1589,12 +2003,11 @@ export async function saveTenantSimulationState(
     // non-fatal CSV log failure
   }
 
-  // Asynchronously synchronize with Firestore Cloud Database (throttled to max 1 write / 30s unless forceCloudSync)
   syncSimulationStateToCloud(
     orgId,
     {
       orgId,
-      targetEnvironment: targetEnv,
+      targetEnvironment: 'PRODUCTION',
       isRunning: Boolean(state.isRunning),
       simulatedSeconds: simSeconds,
       activeOperatorName: operatorName,
@@ -1613,7 +2026,6 @@ export async function saveTenantSimulationState(
     { force: options?.forceCloudSync }
   ).catch(() => {});
 
-  // Keep daily shift report in sync with Production Live Physical Asset progression
   try {
     const derivedReport = buildLiveShiftReportFromState(orgId, state);
     let mergedReport = derivedReport;
@@ -1643,6 +2055,53 @@ export async function saveTenantSimulationState(
   }
 
   return true;
+}
+
+export async function saveTenantSimulationState(
+  orgId: string,
+  state: any,
+  options?: { forceCloudSync?: boolean; skipReportCloudSync?: boolean; broadcastReason?: string; bumpVersion?: boolean }
+): Promise<boolean> {
+  if (!state) return false;
+  if (state.targetEnvironment && state.targetEnvironment !== 'PRODUCTION') {
+    return false;
+  }
+  return saveTenantModeState(orgId, 'PRODUCTION', state, options);
+}
+
+export async function getAuthoritativeProductionClock(orgId: string = DEFAULT_ORG_ID): Promise<{
+  serverNowMs: number;
+  orgId: string;
+  clockAnchor: ProductionClockAnchor;
+  stateVersion: number;
+}> {
+  const nowMs = Date.now();
+  const state = await getTenantModeState(orgId, 'PRODUCTION');
+  if (!state) {
+    const todayStr = getTodayCalendarDateString();
+    return {
+      serverNowMs: nowMs,
+      orgId,
+      stateVersion: 1,
+      clockAnchor: {
+        wallTimeMs: nowMs,
+        simulatedSecondsOfDay: 8 * 3600,
+        timeSeconds: 0,
+        isRunning: false,
+        simulationSpeed: 1,
+        simulatedDate: todayStr,
+        simulatedDayCount: 1,
+        stateVersion: 1,
+      },
+    };
+  }
+  const anchor = state._serverClockAnchor || extractClockAnchorFromState(state, nowMs);
+  return {
+    serverNowMs: nowMs,
+    orgId,
+    clockAnchor: anchor,
+    stateVersion: state.stateVersion || 1,
+  };
 }
 
 export async function getProductionLiveStatus(orgId: string = DEFAULT_ORG_ID) {
@@ -1806,7 +2265,7 @@ export async function reviewChangeRequest(
   approved: boolean,
   adminEmail: string,
   rejectionNote?: string
-): Promise<{ success: boolean; request?: ParameterChangeRequest; message: string }> {
+): Promise<{ success: boolean; request?: ParameterChangeRequest; appliedState?: any; message: string }> {
   const all = await getChangeRequests();
   const idx = all.findIndex((r) => r.id === requestId);
   if (idx === -1) {
@@ -1819,13 +2278,61 @@ export async function reviewChangeRequest(
   if (!approved && rejectionNote) {
     req.rejectionNote = rejectionNote;
   }
+
+  let appliedState: any = null;
+
+  // CRITICAL FIX: Actually commit approved Shift & Logistics / Conveyor / Custom Layout proposals
+  // directly into the authoritative Production tenant database and broadcast to all live sessions!
+  if (approved) {
+    try {
+      const orgId = req.organisationId || DEFAULT_ORG_ID;
+      let baseState = await getTenantModeState(orgId, 'PRODUCTION');
+      if (!baseState || !baseState.stations) {
+        baseState = createInitialPlantState();
+      }
+      // Clean wrapper metadata before applying pure engine transforms
+      const cleanBase = { ...baseState };
+      delete cleanBase.state;
+      delete cleanBase._serverClockAnchor;
+      delete cleanBase._serverNowMs;
+
+      let updatedState = cleanBase;
+      const rawChanges = req.proposedConfigChanges || req.proposedChanges;
+      if (rawChanges && typeof rawChanges === 'object' && Object.keys(rawChanges).length > 0) {
+        const sanitized = sanitizeConfigProposal(rawChanges, 'PRODUCTION');
+        if (Object.keys(sanitized).length > 0) {
+          updatedState = updatePlantOperationalConfig(updatedState, sanitized);
+        }
+      }
+
+      if (req.proposedLayout && Array.isArray(req.proposedLayout.blocks) && req.proposedLayout.blocks.length > 0) {
+        // Preserves ALL stored/in-flight entities while updating layout topology & stations
+        updatedState = applyCustomLayoutToPlantTwin(
+          updatedState,
+          req.proposedLayout.blocks,
+          req.proposedLayout.connections
+        );
+      }
+
+      req.appliedAt = new Date().toISOString();
+      await saveTenantModeState(orgId, 'PRODUCTION', updatedState, {
+        forceCloudSync: true,
+        bumpVersion: true,
+        broadcastReason: req.category === 'CUSTOM_LAYOUT' ? 'LAYOUT_PROPOSAL_APPROVED' : 'CONFIG_PROPOSAL_APPROVED',
+      });
+      appliedState = updatedState;
+    } catch (applyErr: any) {
+      console.warn('[DB] Warning applying approved change request to live state:', applyErr?.message || applyErr);
+    }
+  }
+
   all[idx] = req;
   await saveChangeRequests(all, req);
 
   // Log administrative audit event
   try {
     await logAdminAction({
-      action: approved ? 'PROPOSAL_APPROVED' : 'PROPOSAL_REJECTED',
+      action: approved ? (req.category === 'CUSTOM_LAYOUT' ? 'LAYOUT_MODIFIED' : 'PROPOSAL_APPROVED') : 'PROPOSAL_REJECTED',
       adminEmail,
       adminBadge: 'ADMIN',
       adminName: adminEmail,
@@ -1833,7 +2340,7 @@ export async function reviewChangeRequest(
       targetName: req.title,
       targetBadge: req.requestedByBadge,
       details: approved
-        ? `Change proposal "${req.title}" was approved by administrator. Parameters committed.`
+        ? `Change proposal "${req.title}" approved by ${adminEmail} and committed directly to Live Production twin.`
         : `Change proposal "${req.title}" was rejected. Rejection note: ${rejectionNote || 'None'}`,
     });
   } catch {
@@ -1843,8 +2350,9 @@ export async function reviewChangeRequest(
   return {
     success: true,
     request: req,
+    appliedState,
     message: approved
-      ? `Change request "${req.title}" has been APPROVED by ${adminEmail}.`
+      ? `Change request "${req.title}" has been APPROVED and applied to the Live Production Twin by ${adminEmail}.`
       : `Change request "${req.title}" was REJECTED.`,
   };
 }
@@ -1855,43 +2363,84 @@ export async function reviewChangeRequest(
  */
 export async function controlTenantSimulation(
   orgId: string,
-  action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY',
+  action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY' | 'SET_SPEED',
   adminEmail: string,
   adminBadge: string,
   options?: any
 ): Promise<{ success: boolean; message: string; state: any }> {
   await initializeDatabase();
-  const tenantDir = path.join(TENANTS_DIR, orgId);
+  const tenantDir = resolveSafeTenantDir(orgId);
   await fs.mkdir(tenantDir, { recursive: true });
-  const tenantFile = path.join(tenantDir, 'state.json');
+  const modeFile = resolveSafeTenantFile(orgId, 'production_state.json');
+  const legacyFile = resolveSafeTenantFile(orgId, 'state.json');
 
   let diskState: any = null;
   try {
-    const raw = await fs.readFile(tenantFile, 'utf-8');
+    const raw = await fs.readFile(modeFile, 'utf-8');
     const parsed = JSON.parse(raw);
     diskState = parsed.state || parsed;
   } catch {
-    diskState = null;
+    try {
+      const raw = await fs.readFile(legacyFile, 'utf-8');
+      const parsed = JSON.parse(raw);
+      diskState = parsed.state || parsed;
+    } catch {
+      diskState = null;
+    }
   }
 
   const clientState = options?.currentState;
   let state: any = pickAuthoritativeControlBase(diskState, clientState);
   const now = Date.now();
 
+  if (action === 'SET_SPEED') {
+    const requestedSpeed = Number(options?.speed);
+    if (!Number.isFinite(requestedSpeed) || requestedSpeed <= 0 || requestedSpeed > 120) {
+      return { success: false, message: 'Invalid simulation speed.', state };
+    }
+    if (!state) state = createInitialPlantState();
+    else state = { ...state };
+    // Freeze elapsed clock at previous speed before switching speed so no clock jump occurs
+    const prevAnchor = extractClockAnchorFromState(state, now);
+    const synced = computeAuthoritativeClock(prevAnchor, now);
+    state.timeSeconds = synced.timeSeconds;
+    if (state.config) {
+      state.config = { ...state.config, simulatedSecondsOfDay: synced.simulatedSecondsOfDay, simulatedDate: getTodayCalendarDateString() };
+    }
+    state.simulationSpeed = requestedSpeed;
+    state._serverSavedTimestamp = now;
+    state._savedWallTime = now;
+    await saveTenantSimulationState(orgId, state, {
+      forceCloudSync: true,
+      skipReportCloudSync: true,
+      bumpVersion: true,
+      broadcastReason: 'SPEED_CHANGED',
+    });
+    return { success: true, message: `Live Production speed synchronized to ${requestedSpeed}x.`, state };
+  }
+
   if (action === 'START') {
     if (!state) {
-      state = { isRunning: true, simulatedSeconds: 8 * 3600, timeSeconds: 0, dayCount: 1 };
+      state = createInitialPlantState();
     } else {
       state = { ...state };
     }
     state.isRunning = true;
     state.targetEnvironment = 'PRODUCTION';
+    if (state.config) {
+      state.config = { ...state.config, simulatedDate: getTodayCalendarDateString() };
+    }
     state._serverSavedTimestamp = now;
     state._savedWallTime = now;
     state.lastSavedTimestamp = now;
     state.activeOperatorName = options?.operatorName || state.activeOperatorName || adminEmail;
 
-    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
+    await saveTenantSimulationState(orgId, state, {
+      forceCloudSync: true,
+      skipReportCloudSync: true,
+      bumpVersion: true,
+      broadcastReason: 'TWIN_STARTED',
+    });
     await logAdminAction({
       action: 'SIMULATION_START',
       adminEmail,
@@ -1904,9 +2453,16 @@ export async function controlTenantSimulation(
 
   if (action === 'PAUSE') {
     if (!state) {
-      state = { isRunning: false, simulatedSeconds: 8 * 3600, timeSeconds: 0, dayCount: 1 };
+      state = createInitialPlantState();
     } else {
       state = { ...state };
+    }
+    // Capture authoritative elapsed clock right at pause instant
+    const prevAnchor = extractClockAnchorFromState(state, now);
+    const synced = computeAuthoritativeClock(prevAnchor, now);
+    state.timeSeconds = synced.timeSeconds;
+    if (state.config) {
+      state.config = { ...state.config, simulatedSecondsOfDay: synced.simulatedSecondsOfDay, simulatedDate: getTodayCalendarDateString() };
     }
     state.isRunning = false;
     state.targetEnvironment = 'PRODUCTION';
@@ -1915,7 +2471,12 @@ export async function controlTenantSimulation(
     state.lastSavedTimestamp = now;
     state.activeOperatorName = options?.operatorName || state.activeOperatorName || adminEmail;
 
-    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
+    await saveTenantSimulationState(orgId, state, {
+      forceCloudSync: true,
+      skipReportCloudSync: true,
+      bumpVersion: true,
+      broadcastReason: 'TWIN_PAUSED',
+    });
     await logAdminAction({
       action: 'SIMULATION_PAUSE',
       adminEmail,
@@ -1927,7 +2488,7 @@ export async function controlTenantSimulation(
   }
 
   if (action === 'RESET') {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayCalendarDateString();
     const prevCfg = state?.config || clientState?.config || {};
     const shiftStartHour = Number.isFinite(prevCfg.shiftStartHour) ? prevCfg.shiftStartHour : 8;
     const shiftDurationHours =
@@ -2015,7 +2576,12 @@ export async function controlTenantSimulation(
       _savedWallTime: now,
       lastSavedTimestamp: now,
     };
-    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
+    await saveTenantSimulationState(orgId, state, {
+      forceCloudSync: true,
+      skipReportCloudSync: true,
+      bumpVersion: true,
+      broadcastReason: 'TWIN_RESET',
+    });
     await logAdminAction({
       action: 'SIMULATION_RESET',
       adminEmail,
@@ -2146,7 +2712,12 @@ export async function controlTenantSimulation(
     state._serverSavedTimestamp = now;
     state._savedWallTime = now;
 
-    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
+    await saveTenantSimulationState(orgId, state, {
+      forceCloudSync: true,
+      skipReportCloudSync: true,
+      bumpVersion: true,
+      broadcastReason: 'TWIN_ADVANCE_DAY',
+    });
     await logAdminAction({
       action: 'ADVANCE_DAY',
       adminEmail,

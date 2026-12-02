@@ -12,6 +12,7 @@ import {
   ItemLifecycleStep,
   ItemType,
   LineType,
+  PlantConnectionLink,
   PlantOEE,
   PlantOperationalConfig,
   PlantSimulationState,
@@ -987,6 +988,26 @@ export const DOWNSTREAM_FLOW = {
   entity_queue_out: 'sink_dispatch',
 };
 
+export const DEFAULT_PLANT_CONNECTIONS: PlantConnectionLink[] = Object.entries(DOWNSTREAM_FLOW).map(
+  ([from, to], idx) => ({
+    id: `conn-default-${idx + 1}`,
+    from,
+    to,
+    transferRateSeconds: from.includes('transporter') ? 45 : 3,
+  })
+);
+
+function getEffectiveDownstreamIds(fromStationId: string, state: PlantSimulationState): string[] {
+  if (state.customConnections && state.customConnections.length > 0) {
+    const customTargets = state.customConnections
+      .filter((c) => c.from === fromStationId && state.stations[c.to])
+      .map((c) => c.to);
+    if (customTargets.length > 0) return customTargets;
+  }
+  const fallback = getDownstreamStationId(fromStationId);
+  return fallback && state.stations[fallback] ? [fallback] : [];
+}
+
 let entityCounter = 1000;
 
 /**
@@ -1360,6 +1381,7 @@ export function tickSimulation(
     const truckStation = stations[truckId];
     const unloadingStation = stations[unloadingId];
     const invStation = stations[inventoryId];
+    if (!truckStation || !unloadingStation || !invStation) continue;
     const truckData = config.trucks[truckKey];
 
     // Check if truck is enabled for delivery
@@ -1528,6 +1550,7 @@ export function tickSimulation(
     const invStation = stations[invId];
     const transStation = stations[transId];
     const cncStation = stations[cncId];
+    if (!invStation || !transStation || !cncStation) continue;
     const itemsOnBelt = entities.filter(e => e.currentStationId === transId);
 
     const isTransporterBlocked =
@@ -1588,14 +1611,27 @@ export function tickSimulation(
       entity.positionRatio += speed * dt;
 
       if (entity.positionRatio >= 0.98) {
-        const nextStationId = getDownstreamStationId(entity.currentStationId);
+        const nextCandidates = getEffectiveDownstreamIds(entity.currentStationId, { ...state, stations });
+        const nextStationId = nextCandidates[0] || getDownstreamStationId(entity.currentStationId);
         const nextStation = stations[nextStationId];
         if (nextStation) {
-          if (nextStation.isQueue) {
+          if (nextStation.type === 'sink_dispatch') {
+            completedCount++;
+            config.completedToday = completedCount;
+            config.completedCumulative = (config.completedCumulative || 0) + 1;
+            nextStation.itemsProcessed++;
+            nextStation.processedToday++;
+            nextStation.processedCumulative++;
+            currentStation.processedToday++;
+            currentStation.processedCumulative++;
+            ledger = recordItemLifecycleDispatch(ledger, entity.code, config.simulatedSecondsOfDay, clockInfo.timeStr);
+            entities = entities.filter((e) => e.id !== entity.id);
+          } else if (nextStation.isQueue) {
             if (entity.positionRatio >= 1.0) {
               entity.currentStationId = nextStationId;
               entity.positionRatio = 0;
-              entity.targetStationId = getDownstreamStationId(nextStationId);
+              const further = getEffectiveDownstreamIds(nextStationId, { ...state, stations });
+              entity.targetStationId = further[0] || getDownstreamStationId(nextStationId);
               nextStation.currentQueueCount++;
               currentStation.processedToday++;
               currentStation.processedCumulative++;
@@ -1651,6 +1687,7 @@ export function tickSimulation(
   for (const { bufId, qcId } of bufferQcPairs) {
     const bufStation = stations[bufId];
     const qcStation = stations[qcId];
+    if (!bufStation || !qcStation) continue;
 
     // Check if QC is operational, not blocked, not manually stopped, and not in maintenance
     const isQcOperational = qcStation.status !== 'MAINTENANCE_REQUIRED' &&
@@ -1693,12 +1730,13 @@ export function tickSimulation(
   const readyRm2 = entities.find(e => (e.currentStationId === 'qc_rm2' || e.currentStationId === 'converge_join') && !e.isProcessing && e.qualityPassed && e.line === 'RM2');
   const readyRm3 = entities.find(e => (e.currentStationId === 'qc_rm3' || e.currentStationId === 'converge_join') && !e.isProcessing && e.qualityPassed && e.line === 'RM3');
   const finalAssembly = stations['final_assembly'];
-  const isAssemblyOperational = !finalAssembly.currentProcessingEntityId &&
+  const isAssemblyOperational = Boolean(finalAssembly) &&
+                                !finalAssembly.currentProcessingEntityId &&
                                 !finalAssembly.isManuallyStopped &&
                                 finalAssembly.activeFault === 'NONE' &&
                                 finalAssembly.status !== 'MAINTENANCE_REQUIRED';
 
-  if (readyRm1 && readyRm2 && readyRm3 && isAssemblyOperational) {
+  if (finalAssembly && stations['converge_join'] && readyRm1 && readyRm2 && readyRm3 && isAssemblyOperational) {
     if (isLunchBreak && config.assemblyMode !== 'FULLY_AUTOMATED') {
       finalAssembly.status = 'LUNCH_BREAK';
     } else {
@@ -1784,12 +1822,13 @@ export function tickSimulation(
   // 6. Post-Assembly Entity Queue to Packaging Dispatch
   const entityQueueStation = stations['entity_queue'];
   const packagingStation = stations['packaging'];
-  const isPackagingOperational = !packagingStation.currentProcessingEntityId &&
+  const isPackagingOperational = Boolean(entityQueueStation && packagingStation) &&
+                                 !packagingStation.currentProcessingEntityId &&
                                  !packagingStation.isManuallyStopped &&
                                  packagingStation.activeFault === 'NONE' &&
                                  packagingStation.status !== 'MAINTENANCE_REQUIRED';
 
-  if (isPackagingOperational && entityQueueStation.currentQueueCount > 0) {
+  if (isPackagingOperational && entityQueueStation && packagingStation && entityQueueStation.currentQueueCount > 0) {
     const itemToPack = entities.find(e => e.currentStationId === 'entity_queue' && !e.isProcessing);
     if (itemToPack) {
       itemToPack.currentStationId = 'packaging';
@@ -1853,6 +1892,118 @@ export function tickSimulation(
 
       // Successfully dispatched out of plant to warehouse customer shipment
       entities = entities.filter(e => e.id !== itemToDispatch.id);
+    }
+  }
+
+  // 6c. Custom Topology Dispatching (supports newly added / rewired Simulink blocks)
+  if (state.customConnections && state.customConnections.length > 0) {
+    const liveStateRef = { ...state, stations };
+    for (const sId of Object.keys(stations)) {
+      const st = stations[sId];
+      // Custom SOURCE blocks (non-default truck sources) generate units on their cycle time
+      if (st.type === 'truck_source' && !['truck_rm1', 'truck_rm2', 'truck_rm3'].includes(sId)) {
+        const outgoing = getEffectiveDownstreamIds(sId, liveStateRef);
+        if (outgoing.length > 0 && !isLunchBreak && !st.isManuallyStopped && st.activeFault === 'NONE') {
+          st.status = 'BUSY';
+          st.processingTimeRemaining -= dt;
+          if (st.processingTimeRemaining <= 0) {
+            st.processingTimeRemaining = Math.max(5, st.nominalProcessingTime || 25);
+            const targetId = outgoing[st.itemsProcessed % outgoing.length];
+            const targetSt = stations[targetId];
+            if (targetSt) {
+              entityCounter++;
+              const itemCode = `CUST-[${config.simulatedDate.replace(/-/g, '/')}]-[${String(entityCounter).padStart(3, '0')}]`;
+              const newEnt: ItemEntity = {
+                id: `entity_${entityCounter}`,
+                code: itemCode,
+                barcode: `DT-${itemCode}`,
+                materialName: `${st.name} Workpiece`,
+                lotBatchId: `LOT-${config.simulatedDate.replace(/-/g, '')}-CUSTOM`,
+                type: 'RM1_BILLET',
+                line: st.line || 'RM1',
+                currentStationId: targetId,
+                targetStationId: getEffectiveDownstreamIds(targetId, liveStateRef)[0] || '',
+                positionRatio: 0,
+                isProcessing: !targetSt.isQueue && !targetSt.type.includes('transporter') && !targetSt.currentProcessingEntityId,
+                qualityPassed: true,
+                creationTime: newTime,
+                totalCycleTime: 0,
+              };
+              if (newEnt.isProcessing) {
+                targetSt.currentProcessingEntityId = newEnt.id;
+                targetSt.processingTimeRemaining = Math.max(1, targetSt.nominalProcessingTime || 30);
+              } else if (targetSt.isQueue) {
+                targetSt.currentQueueCount++;
+              }
+              entities.push(newEnt);
+              st.itemsProcessed++;
+              st.processedToday++;
+              st.processedCumulative++;
+            }
+          }
+        }
+        continue;
+      }
+
+      // Queue / Buffer dispatch along custom connections
+      if (st.isQueue) {
+        const queued = entities.find((e) => e.currentStationId === sId && !e.isProcessing);
+        if (!queued) continue;
+        const outgoing = getEffectiveDownstreamIds(sId, liveStateRef);
+        for (const targetId of outgoing) {
+          const targetSt = stations[targetId];
+          if (!targetSt || targetSt.isManuallyStopped || targetSt.activeFault !== 'NONE' || targetSt.status === 'MAINTENANCE_REQUIRED') {
+            continue;
+          }
+          if (targetSt.type === 'sink_dispatch') {
+            st.currentQueueCount = Math.max(0, st.currentQueueCount - 1);
+            st.processedToday++;
+            st.processedCumulative++;
+            completedCount++;
+            config.completedToday = completedCount;
+            config.completedCumulative = (config.completedCumulative || 0) + 1;
+            targetSt.itemsProcessed++;
+            targetSt.processedToday++;
+            targetSt.processedCumulative++;
+            ledger = recordItemLifecycleDispatch(ledger, queued.code, config.simulatedSecondsOfDay, clockInfo.timeStr);
+            entities = entities.filter((e) => e.id !== queued.id);
+            break;
+          } else if (targetSt.type.includes('transporter')) {
+            const onBelt = entities.filter((e) => e.currentStationId === targetId).length;
+            if (onBelt === 0) {
+              queued.currentStationId = targetId;
+              queued.targetStationId = getEffectiveDownstreamIds(targetId, liveStateRef)[0] || '';
+              queued.positionRatio = 0;
+              queued.isProcessing = false;
+              st.currentQueueCount = Math.max(0, st.currentQueueCount - 1);
+              st.processedToday++;
+              st.processedCumulative++;
+              break;
+            }
+          } else if (targetSt.isQueue) {
+            if (targetSt.currentQueueCount < (targetSt.maxQueueCapacity || 120)) {
+              queued.currentStationId = targetId;
+              queued.targetStationId = getEffectiveDownstreamIds(targetId, liveStateRef)[0] || '';
+              queued.isProcessing = false;
+              st.currentQueueCount = Math.max(0, st.currentQueueCount - 1);
+              targetSt.currentQueueCount++;
+              st.processedToday++;
+              st.processedCumulative++;
+              break;
+            }
+          } else if (!targetSt.currentProcessingEntityId) {
+            queued.currentStationId = targetId;
+            queued.targetStationId = getEffectiveDownstreamIds(targetId, liveStateRef)[0] || '';
+            queued.isProcessing = true;
+            targetSt.currentProcessingEntityId = queued.id;
+            targetSt.processingTimeRemaining = Math.max(1, targetSt.nominalProcessingTime || 30);
+            st.currentQueueCount = Math.max(0, st.currentQueueCount - 1);
+            st.processedToday++;
+            st.processedCumulative++;
+            break;
+          }
+        }
+      }
     }
   }
 
@@ -2124,9 +2275,63 @@ export function tickSimulation(
             st.qcSubsystem = qc;
           }
 
-          // Entity Transformation & Flow Routing
+          // Entity Transformation & Flow Routing (honors customConnections when applied)
           if (processedEntity.qualityPassed) {
-            if (st.type === 'cnc_lathe') {
+            const customOutgoing = state.customConnections && state.customConnections.length > 0
+              ? state.customConnections.filter((c) => c.from === st.id && stations[c.to]).map((c) => c.to)
+              : [];
+
+            if (customOutgoing.length > 0) {
+              // Round-robin across multiple custom output wires (supports 2-way diverter/splitter blocks)
+              const targetId = customOutgoing[st.itemsProcessed % customOutgoing.length];
+              const targetSt = stations[targetId];
+              if (targetSt) {
+                if (st.type === 'cnc_lathe') processedEntity.type = 'MACHINED_RM1';
+                else if (st.type === 'cnc_milling') processedEntity.type = 'MACHINED_RM2';
+                else if (st.type === 'cnc_shaping') processedEntity.type = 'MACHINED_RM3';
+                else if (st.type === 'packaging') processedEntity.type = 'PACKAGED_PRODUCT';
+
+                if (targetSt.type === 'sink_dispatch') {
+                  completedCount++;
+                  config.completedToday = completedCount;
+                  config.completedCumulative = (config.completedCumulative || 0) + 1;
+                  targetSt.itemsProcessed++;
+                  targetSt.processedToday++;
+                  targetSt.processedCumulative++;
+                  ledger = recordItemLifecycleDispatch(ledger, processedEntity.code, config.simulatedSecondsOfDay, clockInfo.timeStr);
+                  entities = entities.filter((e) => e.id !== processedEntity.id);
+                } else if (targetSt.type.includes('transporter')) {
+                  processedEntity.currentStationId = targetId;
+                  processedEntity.positionRatio = 0;
+                  processedEntity.isProcessing = false;
+                  const nextHop = state.customConnections?.find((c) => c.from === targetId)?.to || '';
+                  processedEntity.targetStationId = nextHop;
+                } else if (targetSt.isQueue || targetSt.id === 'converge_join') {
+                  processedEntity.currentStationId = targetId;
+                  processedEntity.isProcessing = false;
+                  targetSt.currentQueueCount++;
+                } else if (!targetSt.currentProcessingEntityId) {
+                  processedEntity.currentStationId = targetId;
+                  processedEntity.isProcessing = true;
+                  targetSt.currentProcessingEntityId = processedEntity.id;
+                  targetSt.processingTimeRemaining = Math.max(1, targetSt.nominalProcessingTime || 30);
+                } else {
+                  // Stage ready at target station until free
+                  processedEntity.currentStationId = targetId;
+                  processedEntity.isProcessing = false;
+                }
+                ledger = recordItemLifecycleStepTransition(
+                  ledger,
+                  partCode,
+                  targetSt.id,
+                  targetSt.name,
+                  targetSt.line || partLine,
+                  config.simulatedSecondsOfDay,
+                  clockInfo.timeStr,
+                  `Routed via custom layout edge from ${st.name} -> ${targetSt.name}`
+                );
+              }
+            } else if (st.type === 'cnc_lathe' && stations['buffer_rm1']) {
               processedEntity.type = 'MACHINED_RM1';
               processedEntity.currentStationId = 'buffer_rm1';
               stations['buffer_rm1'].currentQueueCount++;
@@ -2140,7 +2345,7 @@ export function tickSimulation(
                 clockInfo.timeStr,
                 'CNC Turning complete; staging in intermediate WIP buffer'
               );
-            } else if (st.type === 'cnc_milling') {
+            } else if (st.type === 'cnc_milling' && stations['buffer_rm2']) {
               processedEntity.type = 'MACHINED_RM2';
               processedEntity.currentStationId = 'buffer_rm2';
               stations['buffer_rm2'].currentQueueCount++;
@@ -2154,7 +2359,7 @@ export function tickSimulation(
                 clockInfo.timeStr,
                 'CNC Milling complete; staging in intermediate WIP buffer'
               );
-            } else if (st.type === 'cnc_shaping') {
+            } else if (st.type === 'cnc_shaping' && stations['buffer_rm3']) {
               processedEntity.type = 'MACHINED_RM3';
               processedEntity.currentStationId = 'buffer_rm3';
               stations['buffer_rm3'].currentQueueCount++;
@@ -2168,7 +2373,7 @@ export function tickSimulation(
                 clockInfo.timeStr,
                 'CNC Shaping complete; staging in intermediate WIP buffer'
               );
-            } else if (st.type === 'quality_control') {
+            } else if (st.type === 'quality_control' && stations['converge_join']) {
               // Inspected entity transfers into Converge Joiner intake buffer
               processedEntity.currentStationId = 'converge_join';
               processedEntity.targetStationId = 'final_assembly';
@@ -2183,7 +2388,7 @@ export function tickSimulation(
                 clockInfo.timeStr,
                 'QC inspection passed; staged at 3:1 converge joiner'
               );
-            } else if (st.type === 'final_assembly') {
+            } else if (st.type === 'final_assembly' && stations['entity_queue']) {
               processedEntity.currentStationId = 'entity_queue';
               stations['entity_queue'].currentQueueCount++;
               ledger = recordItemLifecycleStepTransition(
@@ -2196,7 +2401,7 @@ export function tickSimulation(
                 clockInfo.timeStr,
                 'Robotic final assembly complete; staged in packaging infeed buffer'
               );
-            } else if (st.type === 'packaging') {
+            } else if (st.type === 'packaging' && stations['transporter_out']) {
               processedEntity.type = 'PACKAGED_PRODUCT';
               // Outfeed entity onto transporter_out to realistically travel to entity_queue_out and sink_dispatch
               processedEntity.currentStationId = 'transporter_out';
@@ -3248,38 +3453,193 @@ export function updateSimulationDate(
   };
 }
 
+function inferStationTypeFromCustomBlock(block: CustomBlock): { type: StationType; isQueue: boolean; line: LineType } {
+  const lowerId = block.id.toLowerCase();
+  const lowerName = (block.name || '').toLowerCase();
+  const lowerSub = (block.subType || '').toLowerCase();
+
+  let line: LineType = 'FINAL';
+  if (lowerId.includes('rm1') || lowerName.includes('rm1') || lowerName.includes('lathe')) line = 'RM1';
+  else if (lowerId.includes('rm2') || lowerName.includes('rm2') || lowerName.includes('mill')) line = 'RM2';
+  else if (lowerId.includes('rm3') || lowerName.includes('rm3') || lowerName.includes('shap')) line = 'RM3';
+  else if (block.y < 165) line = 'RM1';
+  else if (block.y < 295) line = 'RM2';
+  else if (block.y < 425) line = 'RM3';
+
+  if (block.category === 'SOURCE') {
+    return { type: 'truck_source', isQueue: false, line };
+  }
+  if (block.category === 'QUEUE') {
+    const isInv = lowerId.includes('inventory') || lowerName.includes('inventory');
+    return { type: isInv ? 'inventory_fifo' : 'buffer_fifo', isQueue: true, line };
+  }
+  if (block.category === 'TRANSPORT') {
+    return { type: 'transporter', isQueue: false, line };
+  }
+  if (block.category === 'QUALITY') {
+    return { type: 'quality_control', isQueue: false, line };
+  }
+  if (block.category === 'ASSEMBLY') {
+    if (lowerId.includes('packag') || lowerName.includes('packag') || lowerSub.includes('pallet')) {
+      return { type: 'packaging', isQueue: false, line: 'FINAL' };
+    }
+    if (lowerId.includes('converge') || lowerName.includes('merge') || lowerName.includes('join')) {
+      return { type: 'converge_join', isQueue: false, line: 'FINAL' };
+    }
+    return { type: 'final_assembly', isQueue: false, line: 'FINAL' };
+  }
+  if (block.category === 'ROUTING') {
+    return { type: 'converge_join', isQueue: true, line };
+  }
+  if (block.category === 'SINK') {
+    return { type: 'sink_dispatch', isQueue: false, line: 'FINAL' };
+  }
+  if (block.category === 'ROBOTICS') {
+    return { type: 'final_assembly', isQueue: false, line };
+  }
+  if (block.category === 'TREATMENT') {
+    return { type: 'cnc_shaping', isQueue: false, line };
+  }
+  // PROCESSING default
+  if (lowerId.includes('milling') || lowerName.includes('mill') || lowerSub.includes('mill')) {
+    return { type: 'cnc_milling', isQueue: false, line };
+  }
+  if (lowerId.includes('shaping') || lowerName.includes('shap') || lowerSub.includes('grind') || lowerSub.includes('laser')) {
+    return { type: 'cnc_shaping', isQueue: false, line };
+  }
+  return { type: 'cnc_lathe', isQueue: false, line };
+}
+
 /**
  * Applies custom Simulink-style interactive layout parameters and topology to the Physical Plant Twin simulation.
- * Updates station cycle times, queue capacities, layout coordinates, and operator allocations.
+ * - Updates existing stations in-place (preserving runtime counters, sensors, history, and fault state).
+ * - Creates full Station records for newly added blocks.
+ * - Removes stations deleted from the layout.
+ * - Persists customConnections for live rendering & simulation routing.
+ * - STRICTLY PRESERVES all stored/in-flight entities, completedCount, rejectedCount, and itemLifecycleLedger.
  */
 export function applyCustomLayoutToPlantTwin(
   state: PlantSimulationState,
   customBlocks: CustomBlock[],
-  _customConnections?: CustomConnection[]
+  customConnections?: CustomConnection[]
 ): PlantSimulationState {
-  const updatedStations = { ...state.stations };
+  if (!customBlocks || customBlocks.length === 0) {
+    return state;
+  }
+
+  const nextStations: Record<string, Station> = {};
 
   for (const block of customBlocks) {
-    const existingStation = updatedStations[block.id];
+    const existingStation = state.stations[block.id];
     if (existingStation) {
-      updatedStations[block.id] = {
+      nextStations[block.id] = {
         ...existingStation,
         name: block.name,
         simulinkTag: block.tag || existingStation.simulinkTag,
-        nominalProcessingTime: block.cycleTimeSeconds > 0 ? block.cycleTimeSeconds : existingStation.nominalProcessingTime,
-        maxQueueCapacity: block.queueCapacity > 0 ? block.queueCapacity : existingStation.maxQueueCapacity,
-        x: block.x,
-        y: block.y,
+        nominalProcessingTime:
+          block.cycleTimeSeconds > 0 ? block.cycleTimeSeconds : existingStation.nominalProcessingTime,
+        maxQueueCapacity:
+          block.queueCapacity > 0 ? block.queueCapacity : existingStation.maxQueueCapacity,
+        x: Math.round(block.x),
+        y: Math.round(block.y),
+        width: Math.max(64, Math.round(block.width || existingStation.width)),
+        height: Math.max(44, Math.round(block.height || existingStation.height)),
         assignedOperator: block.assignedOperatorName || existingStation.assignedOperator,
       };
+    } else {
+      const inferred = inferStationTypeFromCustomBlock(block);
+      const newMeta: StationLayoutMeta = {
+        id: block.id,
+        name: block.name,
+        simulinkTag: block.tag || block.category,
+        line: inferred.line,
+        type: inferred.type,
+        x: Math.round(block.x),
+        y: Math.round(block.y),
+        width: Math.max(68, Math.round(block.width || 80)),
+        height: Math.max(48, Math.round(block.height || 52)),
+        nominalDuration: Math.max(1, block.cycleTimeSeconds || 30),
+        isQueue: inferred.isQueue,
+        maxQueueCapacity: block.queueCapacity > 0 ? block.queueCapacity : 60,
+        description: block.description || `${block.category} custom station (${block.tag})`,
+      };
+      const created = createStationFromMeta(newMeta, state.config);
+      if (block.assignedOperatorName) {
+        created.assignedOperator = block.assignedOperatorName;
+      }
+      nextStations[block.id] = created;
+    }
+  }
+
+  // Convert customConnections into PlantConnectionLink[] restricted to surviving stations
+  const normalizedConnections: PlantConnectionLink[] =
+    Array.isArray(customConnections) && customConnections.length > 0
+      ? customConnections
+          .filter((c) => nextStations[c.fromBlockId] && nextStations[c.toBlockId])
+          .map((c) => ({
+            id: c.id,
+            from: c.fromBlockId,
+            to: c.toBlockId,
+            fromPortId: c.fromPortId,
+            toPortId: c.toPortId,
+            transferRateSeconds: c.transferRateSeconds,
+          }))
+      : state.customConnections && state.customConnections.length > 0
+      ? state.customConnections.filter((c) => nextStations[c.from] && nextStations[c.to])
+      : DEFAULT_PLANT_CONNECTIONS.filter((c) => nextStations[c.from] && nextStations[c.to]);
+
+  // ENTITY PRESERVATION GUARANTEE:
+  // Never drop production WIP entities when layout changes! If an entity's station was deleted,
+  // relocate it safely to a surviving matching-line queue/station (or first available station).
+  const survivingStationsList = Object.values(nextStations);
+  const fallbackStation =
+    survivingStationsList.find((s) => s.isQueue) ||
+    survivingStationsList[0];
+
+  const preservedEntities = (state.entities || []).map((ent) => {
+    if (nextStations[ent.currentStationId]) {
+      const nextHop =
+        normalizedConnections.find((c) => c.from === ent.currentStationId)?.to ||
+        ent.targetStationId;
+      return {
+        ...ent,
+        targetStationId: nextHop && nextStations[nextHop] ? nextHop : '',
+      };
+    }
+    const lineMatch =
+      survivingStationsList.find((s) => s.line === ent.line && s.isQueue) ||
+      survivingStationsList.find((s) => s.line === ent.line) ||
+      fallbackStation;
+    if (!lineMatch) return ent;
+    return {
+      ...ent,
+      currentStationId: lineMatch.id,
+      targetStationId: normalizedConnections.find((c) => c.from === lineMatch.id)?.to || '',
+      positionRatio: 0,
+      isProcessing: false,
+    };
+  });
+
+  // Reconcile queue counts cleanly with preserved entities
+  for (const st of Object.values(nextStations)) {
+    if (st.isQueue) {
+      st.currentQueueCount = preservedEntities.filter(
+        (e) => e.currentStationId === st.id && !e.isProcessing
+      ).length;
+    }
+    if (st.currentProcessingEntityId && !preservedEntities.some((e) => e.id === st.currentProcessingEntityId)) {
+      st.currentProcessingEntityId = null;
+      st.currentlyProcessingCount = 0;
     }
   }
 
   // Recalculate bottleneck station based on updated cycle times
-  let bottleneckId = state.bottleneckStationId;
+  let bottleneckId = state.bottleneckStationId && nextStations[state.bottleneckStationId]
+    ? state.bottleneckStationId
+    : null;
   let maxDuration = 0;
-  for (const st of Object.values(updatedStations)) {
-    if (!st.isQueue && st.nominalProcessingTime > maxDuration) {
+  for (const st of Object.values(nextStations)) {
+    if (!st.isQueue && st.type !== 'sink_dispatch' && st.nominalProcessingTime > maxDuration) {
       maxDuration = st.nominalProcessingTime;
       bottleneckId = st.id;
     }
@@ -3287,8 +3647,15 @@ export function applyCustomLayoutToPlantTwin(
 
   return {
     ...state,
-    stations: updatedStations,
+    stations: nextStations,
+    entities: preservedEntities,
+    wipCount: preservedEntities.length,
+    customConnections: normalizedConnections,
+    customLayoutAppliedAt: Date.now(),
+    customLayoutVersion: (state.customLayoutVersion || 0) + 1,
+    stateVersion: (state.stateVersion || 0) + 1,
     bottleneckStationId: bottleneckId,
   };
 }
+
 

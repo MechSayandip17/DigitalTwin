@@ -1,0 +1,3020 @@
+{
+  "orgId": "iiests-mech",
+  "targetEnvironment": "HISTORICAL",
+  "isRunning": false,
+  "simulatedSeconds": 0,
+  "activeOperatorName": "Plant Operator",
+  "lastSavedTimestamp": 1796248935637,
+  "lastSavedClock": "2026-12-02T22:02:15.637Z",
+  "state": {
+    "timeSeconds": 0,
+    "isRunning": false,
+    "simulationSpeed": 1,
+    "stations": {
+      "truck_rm1": {
+        "id": "truck_rm1",
+        "name": "Truck Inflow RM1",
+        "simulinkTag": "TRUCK RM1",
+        "line": "RM1",
+        "type": "truck_source",
+        "x": 50,
+        "y": 100,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 120,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 8,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4300653028435715,
+          "vibrationPeak": 0.48629214790134917,
+          "temperature": 36.60683479015382,
+          "motorCurrent": 8.074597881114755,
+          "acousticEmission": 16.125207532155255,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4300653028435715,
+            "temperature": 36.60683479015382,
+            "motorCurrent": 8.074597881114755,
+            "acousticEmission": 16.125207532155255,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.5
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4300653028435715,
+            "temperature": 36.60683479015382,
+            "motorCurrent": 8.074597881114755,
+            "acousticEmission": 16.125207532155255,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.5
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4300653028435715,
+            "temperature": 36.60683479015382,
+            "motorCurrent": 8.074597881114755,
+            "acousticEmission": 16.125207532155255,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.5
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.047,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 184,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 31,
+        "lastMaintenanceOperatingHour": 139
+      },
+      "unloading_rm1": {
+        "id": "unloading_rm1",
+        "name": "Truck Unloading RM1",
+        "simulinkTag": "TRUCK UNLOADING RM1",
+        "line": "RM1",
+        "type": "truck_unloading",
+        "x": 210,
+        "y": 100,
+        "width": 65,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 3.5,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3655220845875866,
+          "vibrationPeak": 0.523219034861358,
+          "temperature": 37.13605828047347,
+          "motorCurrent": 7.929432063083089,
+          "acousticEmission": 15.812515375628182,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3655220845875866,
+            "temperature": 37.13605828047347,
+            "motorCurrent": 7.929432063083089,
+            "acousticEmission": 15.812515375628182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3655220845875866,
+            "temperature": 37.13605828047347,
+            "motorCurrent": 7.929432063083089,
+            "acousticEmission": 15.812515375628182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3655220845875866,
+            "temperature": 37.13605828047347,
+            "motorCurrent": 7.929432063083089,
+            "acousticEmission": 15.812515375628182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.046,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 201,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 34,
+        "lastMaintenanceOperatingHour": 156
+      },
+      "inventory_rm1": {
+        "id": "inventory_rm1",
+        "name": "Inventory RM1 (FIFO)",
+        "simulinkTag": "INVENTORY RM1",
+        "line": "RM1",
+        "type": "inventory_fifo",
+        "x": 370,
+        "y": 100,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 120,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3644786620208587,
+          "vibrationPeak": 0.4909972977043628,
+          "temperature": 36.941971814294526,
+          "motorCurrent": 8.118609223123281,
+          "acousticEmission": 15.848999716106103,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3644786620208587,
+            "temperature": 36.941971814294526,
+            "motorCurrent": 8.118609223123281,
+            "acousticEmission": 15.848999716106103,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3644786620208587,
+            "temperature": 36.941971814294526,
+            "motorCurrent": 8.118609223123281,
+            "acousticEmission": 15.848999716106103,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3644786620208587,
+            "temperature": 36.941971814294526,
+            "motorCurrent": 8.118609223123281,
+            "acousticEmission": 15.848999716106103,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.047,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 197,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 33,
+        "lastMaintenanceOperatingHour": 152
+      },
+      "transporter_rm1": {
+        "id": "transporter_rm1",
+        "name": "Transporter RM1 (Lathe - 360s)",
+        "simulinkTag": "TRANSPORTER RM1",
+        "line": "RM1",
+        "type": "transporter",
+        "x": 530,
+        "y": 100,
+        "width": 85,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 360,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.1978939928998202,
+          "vibrationPeak": 0.3848372702851757,
+          "temperature": 35.93008227686446,
+          "motorCurrent": 6.6963945260204545,
+          "acousticEmission": 13.866666463175,
+          "toolWearIndex": 0,
+          "conveyorTension": 452.3614418597345,
+          "speedRpm": 120
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.1978939928998202,
+            "temperature": 35.93008227686446,
+            "motorCurrent": 6.6963945260204545,
+            "acousticEmission": 13.866666463175,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.1978939928998202,
+            "temperature": 35.93008227686446,
+            "motorCurrent": 6.6963945260204545,
+            "acousticEmission": 13.866666463175,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.1978939928998202,
+            "temperature": 35.93008227686446,
+            "motorCurrent": 6.6963945260204545,
+            "acousticEmission": 13.866666463175,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.047,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 648.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 648.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 215,
+        "remainingUsefulLifeHours": 648.5,
+        "wearPercentage": 36,
+        "lastMaintenanceOperatingHour": 170
+      },
+      "cnc_lathe": {
+        "id": "cnc_lathe",
+        "name": "CNC Lathe Machine",
+        "simulinkTag": "CNC LATHE",
+        "line": "RM1",
+        "type": "cnc_lathe",
+        "x": 690,
+        "y": 100,
+        "width": 75,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 360,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.8184860200819173,
+          "vibrationPeak": 0.9181914846018466,
+          "temperature": 42.32924498610868,
+          "motorCurrent": 12.486922948337044,
+          "acousticEmission": 22.052947563139945,
+          "toolWearIndex": 0.04,
+          "speedRpm": 3200
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.8184860200819173,
+            "temperature": 42.32924498610868,
+            "motorCurrent": 12.486922948337044,
+            "acousticEmission": 22.052947563139945,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.8184860200819173,
+            "temperature": 42.32924498610868,
+            "motorCurrent": 12.486922948337044,
+            "acousticEmission": 22.052947563139945,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.8184860200819173,
+            "temperature": 42.32924498610868,
+            "motorCurrent": 12.486922948337044,
+            "acousticEmission": 22.052947563139945,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.17
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.041,
+          "isAnomaly": false,
+          "isolationForestScore": 0.059,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 428.6,
+          "modelConfidence": 97.6,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 428.6 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 217,
+        "remainingUsefulLifeHours": 428.6,
+        "wearPercentage": 36,
+        "lastMaintenanceOperatingHour": 172
+      },
+      "buffer_rm1": {
+        "id": "buffer_rm1",
+        "name": "Buffer RM1 (FIFO)",
+        "simulinkTag": "BUFFER RM1",
+        "line": "RM1",
+        "type": "buffer_fifo",
+        "x": 850,
+        "y": 100,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 60,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3710482082138522,
+          "vibrationPeak": 0.5006711032688296,
+          "temperature": 36.97683773946998,
+          "motorCurrent": 8.01105052549712,
+          "acousticEmission": 16.231515849123927,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3710482082138522,
+            "temperature": 36.97683773946998,
+            "motorCurrent": 8.01105052549712,
+            "acousticEmission": 16.231515849123927,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3710482082138522,
+            "temperature": 36.97683773946998,
+            "motorCurrent": 8.01105052549712,
+            "acousticEmission": 16.231515849123927,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3710482082138522,
+            "temperature": 36.97683773946998,
+            "motorCurrent": 8.01105052549712,
+            "acousticEmission": 16.231515849123927,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.032,
+          "isAnomaly": false,
+          "isolationForestScore": 0.045,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.6,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.6 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 243,
+        "remainingUsefulLifeHours": 448.6,
+        "wearPercentage": 41,
+        "lastMaintenanceOperatingHour": 198
+      },
+      "qc_rm1": {
+        "id": "qc_rm1",
+        "name": "Quality Control RM1 (30s)",
+        "simulinkTag": "QUALITY CONTROL RM1",
+        "line": "RM1",
+        "type": "quality_control",
+        "x": 1010,
+        "y": 100,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 30,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3821569975726626,
+          "vibrationPeak": 0.5154714449472783,
+          "temperature": 37.11388732936756,
+          "motorCurrent": 8.028904119892045,
+          "acousticEmission": 16.21126790378383,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3821569975726626,
+            "temperature": 37.11388732936756,
+            "motorCurrent": 8.028904119892045,
+            "acousticEmission": 16.21126790378383,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3821569975726626,
+            "temperature": 37.11388732936756,
+            "motorCurrent": 8.028904119892045,
+            "acousticEmission": 16.21126790378383,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3821569975726626,
+            "temperature": 37.11388732936756,
+            "motorCurrent": 8.028904119892045,
+            "acousticEmission": 16.21126790378383,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.032,
+          "isAnomaly": false,
+          "isolationForestScore": 0.045,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.6,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.6 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "qcSubsystem": {
+          "check1Inspected": 0,
+          "check1Passed": 0,
+          "check1Failed": 0,
+          "check2Scrapped": 0,
+          "check2SentToRework": 0,
+          "reworkProcessed": 0,
+          "check3Passed": 0,
+          "check3Scrapped": 0,
+          "firstPassYield": 100,
+          "rolledThroughputYield": 100,
+          "activeInReworkEntityId": null,
+          "reworkTimeRemaining": 0,
+          "defectAuditLog": []
+        },
+        "cumulativeRunHours": 226,
+        "remainingUsefulLifeHours": 448.6,
+        "wearPercentage": 38,
+        "lastMaintenanceOperatingHour": 181
+      },
+      "truck_rm2": {
+        "id": "truck_rm2",
+        "name": "Truck Inflow RM2",
+        "simulinkTag": "TRUCK RM2",
+        "line": "RM2",
+        "type": "truck_source",
+        "x": 50,
+        "y": 270,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 120,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 8.5,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3853092976840364,
+          "vibrationPeak": 0.4829115081938286,
+          "temperature": 36.88784576907539,
+          "motorCurrent": 7.953161334284015,
+          "acousticEmission": 15.801349295848665,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3853092976840364,
+            "temperature": 36.88784576907539,
+            "motorCurrent": 7.953161334284015,
+            "acousticEmission": 15.801349295848665,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.06
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3853092976840364,
+            "temperature": 36.88784576907539,
+            "motorCurrent": 7.953161334284015,
+            "acousticEmission": 15.801349295848665,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.06
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3853092976840364,
+            "temperature": 36.88784576907539,
+            "motorCurrent": 7.953161334284015,
+            "acousticEmission": 15.801349295848665,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 7.06
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.032,
+          "isAnomaly": false,
+          "isolationForestScore": 0.045,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.6,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.6 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 242,
+        "remainingUsefulLifeHours": 448.6,
+        "wearPercentage": 40,
+        "lastMaintenanceOperatingHour": 197
+      },
+      "unloading_rm2": {
+        "id": "unloading_rm2",
+        "name": "Truck Unloading RM2",
+        "simulinkTag": "TRUCK UNLOADING RM2",
+        "line": "RM2",
+        "type": "truck_unloading",
+        "x": 210,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 3.5,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3769484648742187,
+          "vibrationPeak": 0.5130139908882688,
+          "temperature": 36.922193517096034,
+          "motorCurrent": 7.907899020978538,
+          "acousticEmission": 16.157375885636682,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3769484648742187,
+            "temperature": 36.922193517096034,
+            "motorCurrent": 7.907899020978538,
+            "acousticEmission": 16.157375885636682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3769484648742187,
+            "temperature": 36.922193517096034,
+            "motorCurrent": 7.907899020978538,
+            "acousticEmission": 16.157375885636682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3769484648742187,
+            "temperature": 36.922193517096034,
+            "motorCurrent": 7.907899020978538,
+            "acousticEmission": 16.157375885636682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.046,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 259,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 43,
+        "lastMaintenanceOperatingHour": 214
+      },
+      "inventory_rm2": {
+        "id": "inventory_rm2",
+        "name": "Inventory RM2 (FIFO)",
+        "simulinkTag": "INVENTORY RM2",
+        "line": "RM2",
+        "type": "inventory_fifo",
+        "x": 370,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 120,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4335878406052713,
+          "vibrationPeak": 0.5166204194462448,
+          "temperature": 36.82485280536307,
+          "motorCurrent": 8.13597792059132,
+          "acousticEmission": 15.750629370570111,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4335878406052713,
+            "temperature": 36.82485280536307,
+            "motorCurrent": 8.13597792059132,
+            "acousticEmission": 15.750629370570111,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4335878406052713,
+            "temperature": 36.82485280536307,
+            "motorCurrent": 8.13597792059132,
+            "acousticEmission": 15.750629370570111,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4335878406052713,
+            "temperature": 36.82485280536307,
+            "motorCurrent": 8.13597792059132,
+            "acousticEmission": 15.750629370570111,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 253,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 42,
+        "lastMaintenanceOperatingHour": 208
+      },
+      "transporter_rm2": {
+        "id": "transporter_rm2",
+        "name": "Transporter RM2 (Milling - 240s)",
+        "simulinkTag": "TRANSPORTER RM2",
+        "line": "RM2",
+        "type": "transporter",
+        "x": 530,
+        "y": 270,
+        "width": 85,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 240,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.223336925864062,
+          "vibrationPeak": 0.4207276836991104,
+          "temperature": 36.36017153077638,
+          "motorCurrent": 6.957872837923428,
+          "acousticEmission": 13.814323368596106,
+          "toolWearIndex": 0,
+          "conveyorTension": 446.73809434138184,
+          "speedRpm": 120
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.223336925864062,
+            "temperature": 36.36017153077638,
+            "motorCurrent": 6.957872837923428,
+            "acousticEmission": 13.814323368596106,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.223336925864062,
+            "temperature": 36.36017153077638,
+            "motorCurrent": 6.957872837923428,
+            "acousticEmission": 13.814323368596106,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.223336925864062,
+            "temperature": 36.36017153077638,
+            "motorCurrent": 6.957872837923428,
+            "acousticEmission": 13.814323368596106,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.035,
+          "isAnomaly": false,
+          "isolationForestScore": 0.05,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 648.4,
+          "modelConfidence": 97.6,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 648.4 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 226,
+        "remainingUsefulLifeHours": 648.4,
+        "wearPercentage": 38,
+        "lastMaintenanceOperatingHour": 181
+      },
+      "cnc_milling": {
+        "id": "cnc_milling",
+        "name": "CNC Milling Machine",
+        "simulinkTag": "CNC MILLING",
+        "line": "RM2",
+        "type": "cnc_milling",
+        "x": 690,
+        "y": 270,
+        "width": 75,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 240,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.7607474004093966,
+          "vibrationPeak": 0.8950881221513257,
+          "temperature": 41.653779935133265,
+          "motorCurrent": 12.59866010199239,
+          "acousticEmission": 21.811484451889132,
+          "toolWearIndex": 0.04,
+          "speedRpm": 3200
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.7607474004093966,
+            "temperature": 41.653779935133265,
+            "motorCurrent": 12.59866010199239,
+            "acousticEmission": 21.811484451889132,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.7607474004093966,
+            "temperature": 41.653779935133265,
+            "motorCurrent": 12.59866010199239,
+            "acousticEmission": 21.811484451889132,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.7607474004093966,
+            "temperature": 41.653779935133265,
+            "motorCurrent": 12.59866010199239,
+            "acousticEmission": 21.811484451889132,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.041,
+          "isAnomaly": false,
+          "isolationForestScore": 0.059,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 429.8,
+          "modelConfidence": 97.6,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 429.8 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 241,
+        "remainingUsefulLifeHours": 429.8,
+        "wearPercentage": 40,
+        "lastMaintenanceOperatingHour": 196
+      },
+      "buffer_rm2": {
+        "id": "buffer_rm2",
+        "name": "Buffer RM2 (FIFO)",
+        "simulinkTag": "BUFFER RM2",
+        "line": "RM2",
+        "type": "buffer_fifo",
+        "x": 850,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 60,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4440518786909855,
+          "vibrationPeak": 0.4861234508541408,
+          "temperature": 37.18972762148566,
+          "motorCurrent": 8.056091583093732,
+          "acousticEmission": 15.75979476768644,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4440518786909855,
+            "temperature": 37.18972762148566,
+            "motorCurrent": 8.056091583093732,
+            "acousticEmission": 15.75979476768644,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4440518786909855,
+            "temperature": 37.18972762148566,
+            "motorCurrent": 8.056091583093732,
+            "acousticEmission": 15.75979476768644,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4440518786909855,
+            "temperature": 37.18972762148566,
+            "motorCurrent": 8.056091583093732,
+            "acousticEmission": 15.75979476768644,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.047,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 200,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 33,
+        "lastMaintenanceOperatingHour": 155
+      },
+      "qc_rm2": {
+        "id": "qc_rm2",
+        "name": "Quality Control RM2 (30s)",
+        "simulinkTag": "QUALITY CONTROL RM2",
+        "line": "RM2",
+        "type": "quality_control",
+        "x": 1010,
+        "y": 270,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 30,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4203813428836598,
+          "vibrationPeak": 0.517155090720608,
+          "temperature": 36.79801901191713,
+          "motorCurrent": 7.911667328296545,
+          "acousticEmission": 15.769258810286,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4203813428836598,
+            "temperature": 36.79801901191713,
+            "motorCurrent": 7.911667328296545,
+            "acousticEmission": 15.769258810286,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4203813428836598,
+            "temperature": 36.79801901191713,
+            "motorCurrent": 7.911667328296545,
+            "acousticEmission": 15.769258810286,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4203813428836598,
+            "temperature": 36.79801901191713,
+            "motorCurrent": 7.911667328296545,
+            "acousticEmission": 15.769258810286,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.046,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "qcSubsystem": {
+          "check1Inspected": 0,
+          "check1Passed": 0,
+          "check1Failed": 0,
+          "check2Scrapped": 0,
+          "check2SentToRework": 0,
+          "reworkProcessed": 0,
+          "check3Passed": 0,
+          "check3Scrapped": 0,
+          "firstPassYield": 100,
+          "rolledThroughputYield": 100,
+          "activeInReworkEntityId": null,
+          "reworkTimeRemaining": 0,
+          "defectAuditLog": []
+        },
+        "cumulativeRunHours": 258,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 43,
+        "lastMaintenanceOperatingHour": 213
+      },
+      "truck_rm3": {
+        "id": "truck_rm3",
+        "name": "Truck Inflow RM3",
+        "simulinkTag": "TRUCK RM3",
+        "line": "RM3",
+        "type": "truck_source",
+        "x": 50,
+        "y": 440,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 120,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 9,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.407597736805988,
+          "vibrationPeak": 0.49829174029827566,
+          "temperature": 37.022760696474904,
+          "motorCurrent": 8.01952311578549,
+          "acousticEmission": 16.21288454609049,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.407597736805988,
+            "temperature": 37.022760696474904,
+            "motorCurrent": 8.01952311578549,
+            "acousticEmission": 16.21288454609049,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 6.67
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.407597736805988,
+            "temperature": 37.022760696474904,
+            "motorCurrent": 8.01952311578549,
+            "acousticEmission": 16.21288454609049,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 6.67
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.407597736805988,
+            "temperature": 37.022760696474904,
+            "motorCurrent": 8.01952311578549,
+            "acousticEmission": 16.21288454609049,
+            "anomalyScore": 0.032,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 6.67
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.032,
+          "isAnomaly": false,
+          "isolationForestScore": 0.045,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.6,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.6 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 240,
+        "remainingUsefulLifeHours": 448.6,
+        "wearPercentage": 40,
+        "lastMaintenanceOperatingHour": 195
+      },
+      "unloading_rm3": {
+        "id": "unloading_rm3",
+        "name": "Truck Unloading RM3",
+        "simulinkTag": "TRUCK UNLOADING RM3",
+        "line": "RM3",
+        "type": "truck_unloading",
+        "x": 210,
+        "y": 440,
+        "width": 65,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 3.5,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4219200459021022,
+          "vibrationPeak": 0.5107245376995092,
+          "temperature": 37.17550207713987,
+          "motorCurrent": 7.835313529147087,
+          "acousticEmission": 16.092878504557504,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4219200459021022,
+            "temperature": 37.17550207713987,
+            "motorCurrent": 7.835313529147087,
+            "acousticEmission": 16.092878504557504,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4219200459021022,
+            "temperature": 37.17550207713987,
+            "motorCurrent": 7.835313529147087,
+            "acousticEmission": 16.092878504557504,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4219200459021022,
+            "temperature": 37.17550207713987,
+            "motorCurrent": 7.835313529147087,
+            "acousticEmission": 16.092878504557504,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 17.14
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 215,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 36,
+        "lastMaintenanceOperatingHour": 170
+      },
+      "inventory_rm3": {
+        "id": "inventory_rm3",
+        "name": "Inventory RM3 (FIFO)",
+        "simulinkTag": "INVENTORY RM3",
+        "line": "RM3",
+        "type": "inventory_fifo",
+        "x": 370,
+        "y": 440,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 120,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3793334147053697,
+          "vibrationPeak": 0.48766131486671976,
+          "temperature": 36.835753181837134,
+          "motorCurrent": 8.162048932728608,
+          "acousticEmission": 15.936814493270706,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3793334147053697,
+            "temperature": 36.835753181837134,
+            "motorCurrent": 8.162048932728608,
+            "acousticEmission": 15.936814493270706,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3793334147053697,
+            "temperature": 36.835753181837134,
+            "motorCurrent": 8.162048932728608,
+            "acousticEmission": 15.936814493270706,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3793334147053697,
+            "temperature": 36.835753181837134,
+            "motorCurrent": 8.162048932728608,
+            "acousticEmission": 15.936814493270706,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 185,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 31,
+        "lastMaintenanceOperatingHour": 140
+      },
+      "transporter_rm3": {
+        "id": "transporter_rm3",
+        "name": "Transporter RM3 (Shaping - 210s)",
+        "simulinkTag": "TRANSPORTER RM3",
+        "line": "RM3",
+        "type": "transporter",
+        "x": 530,
+        "y": 440,
+        "width": 85,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 210,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.1584816254306953,
+          "vibrationPeak": 0.3912119776961003,
+          "temperature": 36.05021315671522,
+          "motorCurrent": 6.939191507609741,
+          "acousticEmission": 14.105748639889795,
+          "toolWearIndex": 0,
+          "conveyorTension": 448.13274534852997,
+          "speedRpm": 120
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.1584816254306953,
+            "temperature": 36.05021315671522,
+            "motorCurrent": 6.939191507609741,
+            "acousticEmission": 14.105748639889795,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.1584816254306953,
+            "temperature": 36.05021315671522,
+            "motorCurrent": 6.939191507609741,
+            "acousticEmission": 14.105748639889795,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.1584816254306953,
+            "temperature": 36.05021315671522,
+            "motorCurrent": 6.939191507609741,
+            "acousticEmission": 14.105748639889795,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 648.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 648.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 250,
+        "remainingUsefulLifeHours": 648.5,
+        "wearPercentage": 42,
+        "lastMaintenanceOperatingHour": 205
+      },
+      "cnc_shaping": {
+        "id": "cnc_shaping",
+        "name": "CNC Shaping Machine",
+        "simulinkTag": "CNC SHAPING",
+        "line": "RM3",
+        "type": "cnc_shaping",
+        "x": 690,
+        "y": 440,
+        "width": 75,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 210,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.8293473177629769,
+          "vibrationPeak": 0.9101018143168904,
+          "temperature": 42.09557197109746,
+          "motorCurrent": 12.497674754960585,
+          "acousticEmission": 21.776165199470363,
+          "toolWearIndex": 0.04,
+          "speedRpm": 3200
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.8293473177629769,
+            "temperature": 42.09557197109746,
+            "motorCurrent": 12.497674754960585,
+            "acousticEmission": 21.776165199470363,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.8293473177629769,
+            "temperature": 42.09557197109746,
+            "motorCurrent": 12.497674754960585,
+            "acousticEmission": 21.776165199470363,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.8293473177629769,
+            "temperature": 42.09557197109746,
+            "motorCurrent": 12.497674754960585,
+            "acousticEmission": 21.776165199470363,
+            "anomalyScore": 0.041,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.29
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.041,
+          "isAnomaly": false,
+          "isolationForestScore": 0.059,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 428.3,
+          "modelConfidence": 97.6,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 428.3 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 245,
+        "remainingUsefulLifeHours": 428.3,
+        "wearPercentage": 41,
+        "lastMaintenanceOperatingHour": 200
+      },
+      "buffer_rm3": {
+        "id": "buffer_rm3",
+        "name": "Buffer RM3 (FIFO)",
+        "simulinkTag": "BUFFER RM3",
+        "line": "RM3",
+        "type": "buffer_fifo",
+        "x": 850,
+        "y": 440,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 60,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3883241267518955,
+          "vibrationPeak": 0.5070342184120104,
+          "temperature": 37.02094050289003,
+          "motorCurrent": 8.160928905859663,
+          "acousticEmission": 16.051263820556176,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3883241267518955,
+            "temperature": 37.02094050289003,
+            "motorCurrent": 8.160928905859663,
+            "acousticEmission": 16.051263820556176,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3883241267518955,
+            "temperature": 37.02094050289003,
+            "motorCurrent": 8.160928905859663,
+            "acousticEmission": 16.051263820556176,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3883241267518955,
+            "temperature": 37.02094050289003,
+            "motorCurrent": 8.160928905859663,
+            "acousticEmission": 16.051263820556176,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 256,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 43,
+        "lastMaintenanceOperatingHour": 211
+      },
+      "qc_rm3": {
+        "id": "qc_rm3",
+        "name": "Quality Control RM3 (30s)",
+        "simulinkTag": "QUALITY CONTROL RM3",
+        "line": "RM3",
+        "type": "quality_control",
+        "x": 1010,
+        "y": 440,
+        "width": 70,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 30,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.395927124617319,
+          "vibrationPeak": 0.49016417840393983,
+          "temperature": 37.20364191145569,
+          "motorCurrent": 8.191688426608534,
+          "acousticEmission": 15.735489966919877,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.395927124617319,
+            "temperature": 37.20364191145569,
+            "motorCurrent": 8.191688426608534,
+            "acousticEmission": 15.735489966919877,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.395927124617319,
+            "temperature": 37.20364191145569,
+            "motorCurrent": 8.191688426608534,
+            "acousticEmission": 15.735489966919877,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.395927124617319,
+            "temperature": 37.20364191145569,
+            "motorCurrent": 8.191688426608534,
+            "acousticEmission": 15.735489966919877,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.035,
+          "isAnomaly": false,
+          "isolationForestScore": 0.049,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.4,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.4 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "qcSubsystem": {
+          "check1Inspected": 0,
+          "check1Passed": 0,
+          "check1Failed": 0,
+          "check2Scrapped": 0,
+          "check2SentToRework": 0,
+          "reworkProcessed": 0,
+          "check3Passed": 0,
+          "check3Scrapped": 0,
+          "firstPassYield": 100,
+          "rolledThroughputYield": 100,
+          "activeInReworkEntityId": null,
+          "reworkTimeRemaining": 0,
+          "defectAuditLog": []
+        },
+        "cumulativeRunHours": 243,
+        "remainingUsefulLifeHours": 448.4,
+        "wearPercentage": 41,
+        "lastMaintenanceOperatingHour": 198
+      },
+      "converge_join": {
+        "id": "converge_join",
+        "name": "Converge / Joiner",
+        "simulinkTag": "CONVERGE JOIN",
+        "line": "MERGE",
+        "type": "converge_join",
+        "x": 1180,
+        "y": 100,
+        "width": 44,
+        "height": 388,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 1,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.3534394122980369,
+          "vibrationPeak": 0.5210460554921591,
+          "temperature": 36.75707437825129,
+          "motorCurrent": 7.835977957795746,
+          "acousticEmission": 15.754434868056507,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.3534394122980369,
+            "temperature": 36.75707437825129,
+            "motorCurrent": 7.835977957795746,
+            "acousticEmission": 15.754434868056507,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 60
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.3534394122980369,
+            "temperature": 36.75707437825129,
+            "motorCurrent": 7.835977957795746,
+            "acousticEmission": 15.754434868056507,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 60
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.3534394122980369,
+            "temperature": 36.75707437825129,
+            "motorCurrent": 7.835977957795746,
+            "acousticEmission": 15.754434868056507,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 60
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 223,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 37,
+        "lastMaintenanceOperatingHour": 178
+      },
+      "final_assembly": {
+        "id": "final_assembly",
+        "name": "Final Assembly Cell",
+        "simulinkTag": "FINAL ASSEMBLY",
+        "line": "FINAL",
+        "type": "final_assembly",
+        "x": 1290,
+        "y": 270,
+        "width": 80,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 240,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.525557202648786,
+          "vibrationPeak": 0.6180454820388807,
+          "temperature": 38.72571271792679,
+          "motorCurrent": 9.168406980882283,
+          "acousticEmission": 17.71859746798682,
+          "toolWearIndex": 0,
+          "speedRpm": 1800
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.525557202648786,
+            "temperature": 38.72571271792679,
+            "motorCurrent": 9.168406980882283,
+            "acousticEmission": 17.71859746798682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.525557202648786,
+            "temperature": 38.72571271792679,
+            "motorCurrent": 9.168406980882283,
+            "acousticEmission": 17.71859746798682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.525557202648786,
+            "temperature": 38.72571271792679,
+            "motorCurrent": 9.168406980882283,
+            "acousticEmission": 17.71859746798682,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.046,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 199,
+        "remainingUsefulLifeHours": 448,
+        "wearPercentage": 33,
+        "lastMaintenanceOperatingHour": 154
+      },
+      "entity_queue": {
+        "id": "entity_queue",
+        "name": "Entity Queue (FIFO)",
+        "simulinkTag": "Entity Queue",
+        "line": "FINAL",
+        "type": "entity_queue",
+        "x": 1450,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 50,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4405490142844604,
+          "vibrationPeak": 0.49151231938671014,
+          "temperature": 37.026704612939284,
+          "motorCurrent": 8.108647930515652,
+          "acousticEmission": 15.790391523853366,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4405490142844604,
+            "temperature": 37.026704612939284,
+            "motorCurrent": 8.108647930515652,
+            "acousticEmission": 15.790391523853366,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4405490142844604,
+            "temperature": 37.026704612939284,
+            "motorCurrent": 8.108647930515652,
+            "acousticEmission": 15.790391523853366,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4405490142844604,
+            "temperature": 37.026704612939284,
+            "motorCurrent": 8.108647930515652,
+            "acousticEmission": 15.790391523853366,
+            "anomalyScore": 0.034,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.034,
+          "isAnomaly": false,
+          "isolationForestScore": 0.048,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 230,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 38,
+        "lastMaintenanceOperatingHour": 185
+      },
+      "packaging": {
+        "id": "packaging",
+        "name": "Packaging Station",
+        "simulinkTag": "PACKAGING",
+        "line": "FINAL",
+        "type": "packaging",
+        "x": 1610,
+        "y": 270,
+        "width": 75,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 240,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.5106644847014878,
+          "vibrationPeak": 0.5999655316891239,
+          "temperature": 38.161454413106455,
+          "motorCurrent": 9.095174792573184,
+          "acousticEmission": 17.96957469559306,
+          "toolWearIndex": 0,
+          "speedRpm": 1800
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.5106644847014878,
+            "temperature": 38.161454413106455,
+            "motorCurrent": 9.095174792573184,
+            "acousticEmission": 17.96957469559306,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.5106644847014878,
+            "temperature": 38.161454413106455,
+            "motorCurrent": 9.095174792573184,
+            "acousticEmission": 17.96957469559306,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.5106644847014878,
+            "temperature": 38.161454413106455,
+            "motorCurrent": 9.095174792573184,
+            "acousticEmission": 17.96957469559306,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 0.25
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.046,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.3,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.3 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 192,
+        "remainingUsefulLifeHours": 448.3,
+        "wearPercentage": 32,
+        "lastMaintenanceOperatingHour": 147
+      },
+      "transporter_out": {
+        "id": "transporter_out",
+        "name": "Transporter Out (45s)",
+        "simulinkTag": "TRANSPORTER OUT",
+        "line": "FINAL",
+        "type": "transporter_out",
+        "x": 1770,
+        "y": 270,
+        "width": 85,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 45,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.1609858019428054,
+          "vibrationPeak": 0.42487632620626486,
+          "temperature": 35.62387685975424,
+          "motorCurrent": 6.995584217807983,
+          "acousticEmission": 14.267504703458767,
+          "toolWearIndex": 0,
+          "conveyorTension": 452.308112363547,
+          "speedRpm": 120
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.1609858019428054,
+            "temperature": 35.62387685975424,
+            "motorCurrent": 6.995584217807983,
+            "acousticEmission": 14.267504703458767,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 1.33
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.1609858019428054,
+            "temperature": 35.62387685975424,
+            "motorCurrent": 6.995584217807983,
+            "acousticEmission": 14.267504703458767,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 1.33
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.1609858019428054,
+            "temperature": 35.62387685975424,
+            "motorCurrent": 6.995584217807983,
+            "acousticEmission": 14.267504703458767,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 1.33
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.035,
+          "isAnomaly": false,
+          "isolationForestScore": 0.05,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 648.4,
+          "modelConfidence": 97.6,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 648.4 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 219,
+        "remainingUsefulLifeHours": 648.4,
+        "wearPercentage": 37,
+        "lastMaintenanceOperatingHour": 174
+      },
+      "entity_queue_out": {
+        "id": "entity_queue_out",
+        "name": "Entity Queue 1 (FIFO)",
+        "simulinkTag": "Entity Queue1",
+        "line": "FINAL",
+        "type": "entity_queue_out",
+        "x": 1930,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": true,
+        "maxQueueCapacity": 120,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "IDLE",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.424305569722463,
+          "vibrationPeak": 0.5089831996365353,
+          "temperature": 37.32633921106066,
+          "motorCurrent": 7.8202227001097,
+          "acousticEmission": 16.02125953023551,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.424305569722463,
+            "temperature": 37.32633921106066,
+            "motorCurrent": 7.8202227001097,
+            "acousticEmission": 16.02125953023551,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.424305569722463,
+            "temperature": 37.32633921106066,
+            "motorCurrent": 7.8202227001097,
+            "acousticEmission": 16.02125953023551,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.424305569722463,
+            "temperature": 37.32633921106066,
+            "motorCurrent": 7.8202227001097,
+            "acousticEmission": 16.02125953023551,
+            "anomalyScore": 0.035,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.035,
+          "isAnomaly": false,
+          "isolationForestScore": 0.049,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.4,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.4 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 238,
+        "remainingUsefulLifeHours": 448.4,
+        "wearPercentage": 40,
+        "lastMaintenanceOperatingHour": 193
+      },
+      "sink_dispatch": {
+        "id": "sink_dispatch",
+        "name": "Sink / Dispatch Out",
+        "simulinkTag": "SINK DISPATCH",
+        "line": "FINAL",
+        "type": "sink_dispatch",
+        "x": 2080,
+        "y": 270,
+        "width": 65,
+        "height": 48,
+        "isQueue": false,
+        "currentlyProcessingCount": 0,
+        "currentQueueCount": 0,
+        "processedToday": 0,
+        "processedCumulative": 0,
+        "currentProcessingEntityId": null,
+        "processingTimeRemaining": 0,
+        "nominalProcessingTime": 0,
+        "utilization": 0,
+        "busyTimeAccumulated": 0,
+        "totalTimeAccumulated": 0.1,
+        "itemsProcessed": 0,
+        "itemsRejected": 0,
+        "status": "STARVED",
+        "activeFault": "NONE",
+        "sensors": {
+          "vibrationRms": 1.4464850476867077,
+          "vibrationPeak": 0.49108981555889974,
+          "temperature": 37.22903737575955,
+          "motorCurrent": 8.017526434492959,
+          "acousticEmission": 16.126462318196182,
+          "toolWearIndex": 0
+        },
+        "history": [
+          {
+            "timestamp": -2,
+            "vibrationRms": 1.4464850476867077,
+            "temperature": 37.22903737575955,
+            "motorCurrent": 8.017526434492959,
+            "acousticEmission": 16.126462318196182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": -1,
+            "vibrationRms": 1.4464850476867077,
+            "temperature": 37.22903737575955,
+            "motorCurrent": 8.017526434492959,
+            "acousticEmission": 16.126462318196182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          },
+          {
+            "timestamp": 0,
+            "vibrationRms": 1.4464850476867077,
+            "temperature": 37.22903737575955,
+            "motorCurrent": 8.017526434492959,
+            "acousticEmission": 16.126462318196182,
+            "anomalyScore": 0.033,
+            "utilization": 0,
+            "arrivalRate": 0,
+            "departureRate": 0,
+            "processingSpeed": 2
+          }
+        ],
+        "mlResult": {
+          "anomalyScore": 0.033,
+          "isAnomaly": false,
+          "isolationForestScore": 0.047,
+          "autoencoderReconstructionError": 0.01,
+          "predictedFailureClass": "Nominal Operating Condition",
+          "predictedFailureProb": 97,
+          "remainingUsefulLifeHours": 448.5,
+          "modelConfidence": 97.7,
+          "prescriptiveAction": "Station operating normally. Continue scheduled predictive monitoring. Next routine inspection in 448.5 hrs.",
+          "contributingFeatures": [
+            {
+              "name": "Vibration RMS within ISO 10816-3 Zone A",
+              "impact": 0.35
+            },
+            {
+              "name": "Operating Temperature Stable",
+              "impact": 0.35
+            },
+            {
+              "name": "Nominal Current Draw",
+              "impact": 0.3
+            }
+          ]
+        },
+        "cumulativeRunHours": 189,
+        "remainingUsefulLifeHours": 448.5,
+        "wearPercentage": 32,
+        "lastMaintenanceOperatingHour": 144
+      }
+    },
+    "entities": [],
+    "completedCount": 0,
+    "rejectedCount": 0,
+    "wipCount": 0,
+    "oee": {
+      "availability": 0,
+      "performance": 0,
+      "quality": 0,
+      "overallOEE": 0
+    },
+    "bottleneckStationId": null,
+    "lineBalanceScore": 100,
+    "totalDowntimeSeconds": 0,
+    "config": {
+      "shiftDurationHours": 8,
+      "shiftStartHour": 8,
+      "simulatedSecondsOfDay": 28800,
+      "simulatedDate": "2026-12-01",
+      "simulatedDayCount": 1,
+      "timeScale": 1,
+      "isShiftOpen": true,
+      "dailyTargetUnits": 120,
+      "dailyRmPerTruck": 120,
+      "arrearsUnits": 0,
+      "completedToday": 0,
+      "completedCumulative": 0,
+      "energyConsumedTodayKwh": 0,
+      "trucks": {
+        "rm1": {
+          "arrivalTimeStr": "08:00 AM",
+          "arrivalHour": 8,
+          "unitsDelivered": 120,
+          "hasArrived": false,
+          "isUnloading": false,
+          "unitsLeftToUnload": 120,
+          "enabled": true,
+          "unloadingMode": "MANUAL_HUMAN"
+        },
+        "rm2": {
+          "arrivalTimeStr": "08:15 AM",
+          "arrivalHour": 8.25,
+          "unitsDelivered": 120,
+          "hasArrived": false,
+          "isUnloading": false,
+          "unitsLeftToUnload": 120,
+          "enabled": true,
+          "unloadingMode": "FORKLIFT"
+        },
+        "rm3": {
+          "arrivalTimeStr": "08:30 AM",
+          "arrivalHour": 8.5,
+          "unitsDelivered": 120,
+          "hasArrived": false,
+          "isUnloading": false,
+          "unitsLeftToUnload": 120,
+          "enabled": true,
+          "unloadingMode": "OVERHEAD_CRANE"
+        }
+      },
+      "unloadingMode": "MANUAL_HUMAN",
+      "humanCrewSize": 3,
+      "workerFatiguePercentage": 5,
+      "conveyorTransportTimeSeconds": 45,
+      "conveyorLatheTimeSeconds": 360,
+      "conveyorMillingTimeSeconds": 240,
+      "conveyorShapingTimeSeconds": 210,
+      "conveyorDispatchMode": "STEADY_CONTINUOUS_FLOW",
+      "latheCycleTimeMinutes": 6,
+      "millingCycleTimeMinutes": 4,
+      "shapingCycleTimeMinutes": 3.5,
+      "qualityParameters": {
+        "inspectionDurationSeconds": 30,
+        "reworkDurationSeconds": 180,
+        "dimensionalToleranceMm": 0.02,
+        "surfaceRoughnessRa": 0.8,
+        "hardnessHrcMin": 45,
+        "hardnessHrcMax": 50
+      },
+      "assemblyMode": "SEMI_AUTOMATED",
+      "assemblyCycleTimeMinutes": 4,
+      "packagingCycleTimeMinutes": 4,
+      "bypassSubassemblyDirectToQC": true,
+      "lunchBreakEnabled": true,
+      "lunchBreakStartHour": 13,
+      "lunchBreakDurationMinutes": 60,
+      "randomFailuresEnabled": true,
+      "failureFrequency": "MEDIUM",
+      "mtbfHours": 16,
+      "toolWearRateMultiplier": 1
+    },
+    "performanceHistory": [
+      {
+        "day": 1,
+        "dateStr": "2028-06-15",
+        "dayLabel": "Day 1 (Today)",
+        "finishedGoods": 0,
+        "targetUnits": 120,
+        "arrearsBacklog": 0,
+        "cumulativeBacklog": 0,
+        "scrapCount": 0,
+        "fpy": 100,
+        "oee": 0,
+        "isCurrentDay": true
+      }
+    ],
+    "itemLifecycleLedger": [],
+    "faultIncidentHistory": [],
+    "targetEnvironment": "HISTORICAL",
+    "_savedWallTime": 1796248935637,
+    "_serverSavedTimestamp": 1796248935637
+  }
+}
