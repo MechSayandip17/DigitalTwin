@@ -562,12 +562,12 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
   const handleStartEditApplicant = (user: UserAccount) => {
     setEditingApplicant(user);
     setApplicantEditForm({
-      name: user.name,
-      badgeId: user.badgeId,
-      email: user.email,
-      department: user.department,
-      organisationName: user.organisationName,
-      role: user.role,
+      name: user.name || '',
+      badgeId: user.badgeId || '',
+      email: user.email || '',
+      department: user.department || '',
+      organisationName: user.organisationName || '',
+      role: user.role || 'PLANT_OPERATOR',
     });
     setApplicantSaveError(null);
   };
@@ -1746,7 +1746,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                       r?.shiftDurationHours ?? r?.operatingHours ?? 8
                     );
                     const finished = r?.finishedGoodsCount ?? r?.finishedGoodsToday ?? r?.finishedGoods ?? 0;
-                    const target = r?.targetUnits ?? r?.dailyTargetUnits ?? 360;
+                    const target = r?.targetUnits ?? r?.dailyTargetUnits ?? 120;
                     const oee = r?.oeePct ?? r?.overallOeePercent ?? r?.overallOEE ?? 0;
                     const avail = r?.availabilityPct ?? r?.availabilityPercent ?? 100;
                     const perf = r?.performancePct ?? r?.performancePercent ?? 100;
@@ -2084,7 +2084,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                   <label className="text-[11px] font-semibold text-slate-300">Applicant Full Name *</label>
                   <input
                     type="text"
-                    value={applicantEditForm.name}
+                    value={applicantEditForm.name ?? ''}
                     onChange={(e) => setApplicantEditForm({ ...applicantEditForm, name: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     required
@@ -2095,7 +2095,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                   <label className="text-[11px] font-semibold text-slate-300">Badge ID / Employee ID *</label>
                   <input
                     type="text"
-                    value={applicantEditForm.badgeId}
+                    value={applicantEditForm.badgeId ?? ''}
                     onChange={(e) => setApplicantEditForm({ ...applicantEditForm, badgeId: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     required
@@ -2108,7 +2108,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                   <label className="text-[11px] font-semibold text-slate-300">Corporate Email *</label>
                   <input
                     type="email"
-                    value={applicantEditForm.email}
+                    value={applicantEditForm.email ?? ''}
                     onChange={(e) => setApplicantEditForm({ ...applicantEditForm, email: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     required
@@ -2119,7 +2119,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                   <label className="text-[11px] font-semibold text-slate-300">Department / Division *</label>
                   <input
                     type="text"
-                    value={applicantEditForm.department}
+                    value={applicantEditForm.department ?? ''}
                     onChange={(e) => setApplicantEditForm({ ...applicantEditForm, department: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     required
@@ -2131,7 +2131,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
                 <label className="text-[11px] font-semibold text-slate-300">Organisation / Institution *</label>
                 <input
                   type="text"
-                  value={applicantEditForm.organisationName}
+                  value={applicantEditForm.organisationName ?? ''}
                   onChange={(e) => setApplicantEditForm({ ...applicantEditForm, organisationName: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   required
@@ -2141,7 +2141,7 @@ export const OperatorLoginPortal: React.FC<OperatorLoginPortalProps> = ({
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300">Functional Role</label>
                 <select
-                  value={applicantEditForm.role}
+                  value={applicantEditForm.role || 'PLANT_OPERATOR'}
                   onChange={(e) => setApplicantEditForm({ ...applicantEditForm, role: e.target.value as any })}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                 >

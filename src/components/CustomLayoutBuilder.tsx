@@ -825,10 +825,10 @@ export const CustomLayoutBuilder: React.FC<CustomLayoutBuilderProps> = ({
                     className="cursor-pointer"
                     onClick={e => {
                       e.stopPropagation();
-                      if (confirm('Delete this signal connection wire?')) {
-                        handleDeleteConnection(conn.id);
-                      }
+                      handleDeleteConnection(conn.id);
                     }}
+                    role="button"
+                    aria-label="Delete signal connection wire"
                   />
                   {/* Visible Wire */}
                   <path
@@ -1013,7 +1013,7 @@ export const CustomLayoutBuilder: React.FC<CustomLayoutBuilderProps> = ({
                 <label className="text-slate-400 text-[10px] block mb-1">Block Name</label>
                 <input
                   type="text"
-                  value={selectedBlock.name}
+                  value={selectedBlock.name ?? ''}
                   onChange={e => {
                     const val = e.target.value;
                     setLayoutState(prev => ({
@@ -1036,7 +1036,7 @@ export const CustomLayoutBuilder: React.FC<CustomLayoutBuilderProps> = ({
                   step="0.5"
                   min="0.5"
                   max="60"
-                  value={selectedBlock.cycleTimeSeconds}
+                  value={selectedBlock.cycleTimeSeconds ?? 5}
                   onChange={e => {
                     const val = Number(e.target.value);
                     setLayoutState(prev => ({
@@ -1056,7 +1056,7 @@ export const CustomLayoutBuilder: React.FC<CustomLayoutBuilderProps> = ({
                   type="number"
                   min="5"
                   max="500"
-                  value={selectedBlock.queueCapacity}
+                  value={selectedBlock.queueCapacity ?? 25}
                   onChange={e => {
                     const val = Number(e.target.value);
                     setLayoutState(prev => ({
@@ -1078,7 +1078,7 @@ export const CustomLayoutBuilder: React.FC<CustomLayoutBuilderProps> = ({
                   type="number"
                   min="5"
                   max="200"
-                  value={selectedBlock.costPerHour}
+                  value={selectedBlock.costPerHour ?? 50}
                   onChange={e => {
                     const val = Number(e.target.value);
                     setLayoutState(prev => ({

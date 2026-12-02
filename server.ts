@@ -24,11 +24,13 @@ import {
   getEmployees,
   saveEmployees,
   updateEmployee,
+  deleteEmployee,
   controlTenantSimulation,
   getDailyShiftReport,
   saveDailyShiftReport,
   buildLiveShiftReportFromState,
   subscribeServerShiftReportUpdates,
+  getServerFirestoreStatus,
 } from './src/server/db.js';
 
 import { ADMIN_EMAIL } from './src/types/auth.js';
@@ -39,7 +41,13 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   await initializeDatabase();
   const app = express();
-  const PORT: number = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
+  const nginxPort = process.env.NGINX_PORT ? parseInt(process.env.NGINX_PORT, 10) : 8080;
+  const defaultAppPort = process.env.DEFAULT_APP_PORT ? parseInt(process.env.DEFAULT_APP_PORT, 10) : 3000;
+  const PORT: number =
+    !Number.isNaN(envPort) && envPort !== nginxPort && process.env.NODE_ENV === 'production'
+      ? envPort
+      : defaultAppPort;
 
   // JSON payload parser
   app.use(express.json({ limit: '50mb' }));
@@ -48,6 +56,7 @@ async function startServer() {
 
   // Health and System Status Ticker
   app.get('/api/health', (_req: Request, res: Response) => {
+    const firebaseStatus = getServerFirestoreStatus();
     res.json({
       status: 'OPERATIONAL',
       service: 'DigiTwin Industrial SCADA Gateway',
@@ -57,6 +66,20 @@ async function startServer() {
       gatewayLatencyMs: Math.floor(12 + Math.random() * 5),
       edgeNodesOnline: 16,
       adminContact: ADMIN_EMAIL,
+      firebase: firebaseStatus,
+    });
+  });
+
+  app.get('/api/firebase/status', (_req: Request, res: Response) => {
+    const status = getServerFirestoreStatus();
+    res.json({
+      success: true,
+      ...status,
+      pricingUrl: 'https://firebase.google.com/pricing#cloud-firestore',
+      consoleUrl:
+        status.projectId && status.databaseId
+          ? `https://console.firebase.google.com/project/${status.projectId}/firestore/databases/${status.databaseId}/data?openUpgradeDialog=true`
+          : undefined,
     });
   });
 
@@ -129,7 +152,7 @@ async function startServer() {
     if (!badgeOrEmail) return false;
     const clean = badgeOrEmail.trim().toUpperCase();
     const cleanEmail = badgeOrEmail.trim().toLowerCase();
-    const validBadges = ['CHIEF-ENG-01', '2023MEB003', '2023MEB015', '2023MEB019'];
+    const validBadges = ['CHIEF-ENG-01', '2023MEB003', '2023MEB015', '2023MEB019', 'ME-CSE-0064'];
     const validEmails = [
       'sayandipmallickclassf@gmail.com',
       'rumapolosaha@gmail.com',
@@ -147,16 +170,28 @@ async function startServer() {
       if (clean === 'CHIEF-ENG-01' || cleanEmail === 'sayandipmallickclassf@gmail.com') {
         return cleanPass === 'admin123' || cleanPass === 'CHIEF-ENG-01';
       }
+      if (clean === 'ME-CSE-0064' || cleanEmail === 'rumapolosaha@gmail.com') {
+        return cleanPass === 'P4458saha' || cleanPass === 'ME-CSE-0064' || cleanPass === 'admin123';
+      }
       return cleanPass.toUpperCase() === clean || cleanPass === 'admin123';
     }
     return true;
   };
 
+  const isRequestAuthorizedAdmin = (req: Request, pass?: string) => {
+    const candidates = [
+      req.body?.adminBadge,
+      req.body?.adminEmail,
+      req.headers['x-admin-auth'] as string | undefined,
+      req.query?.adminId as string | undefined,
+    ].filter((c): c is string => typeof c === 'string' && c.trim().length > 0);
+    return candidates.some((candidate) => isAuthorizedAdmin(candidate, pass));
+  };
+
   // 4. Admin: List Pending Registrations (Protected)
   app.get('/api/admin/pending-users', async (req: Request, res: Response) => {
     try {
-      const adminAuth = (req.headers['x-admin-auth'] as string) || (req.query.adminId as string);
-      if (!isAuthorizedAdmin(adminAuth)) {
+      if (!isRequestAuthorizedAdmin(req)) {
         return res.status(403).json({ success: false, error: 'Access denied: Admin credentials required to view pending registrations.' });
       }
       const pending = await getPendingUsers();
@@ -169,14 +204,12 @@ async function startServer() {
   // 5. Admin: Verify / Approve / Reject User & Organization (Protected)
   app.post('/api/admin/verify-user', async (req: Request, res: Response) => {
     try {
-      const { userId, approved, rejectionReason, adminEmail, adminBadge, adminPasscode } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
+      const { userId, approved, rejectionReason, adminEmail, adminPasscode } = req.body;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can verify or reject accounts.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can verify or reject accounts.',
         });
       }
 
@@ -196,13 +229,11 @@ async function startServer() {
   app.put('/api/admin/applicants/:id', async (req: Request, res: Response) => {
     try {
       const { updates, adminEmail, adminBadge, adminPasscode } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can edit applicant details.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can edit applicant details.',
         });
       }
 
@@ -233,13 +264,11 @@ async function startServer() {
   app.put('/api/admin/employees/:id', async (req: Request, res: Response) => {
     try {
       const { updates, adminEmail, adminBadge, adminPasscode } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can edit employee records.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can edit employee records.',
         });
       }
 
@@ -260,13 +289,11 @@ async function startServer() {
   app.post('/api/admin/employees', async (req: Request, res: Response) => {
     try {
       const { employee, adminEmail, adminBadge, adminPasscode } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can add employee records.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can add employee records.',
         });
       }
 
@@ -277,6 +304,32 @@ async function startServer() {
         adminEmail || ADMIN_EMAIL,
         adminBadge || 'ADMIN'
       );
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5d-3. Workforce Employees: Delete employee (Admin Protected)
+  app.delete('/api/admin/employees/:id', async (req: Request, res: Response) => {
+    try {
+      const { adminEmail, adminBadge, adminPasscode } = req.body || {};
+
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
+        return res.status(403).json({
+          success: false,
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can remove employee records.',
+        });
+      }
+
+      const result = await deleteEmployee(
+        req.params.id,
+        adminEmail || ADMIN_EMAIL,
+        adminBadge || (req.headers['x-admin-auth'] as string) || 'ADMIN'
+      );
+      if (!result.success) {
+        return res.status(404).json(result);
+      }
       res.json(result);
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
@@ -319,13 +372,11 @@ async function startServer() {
   app.post('/api/admin/password-resets/review', async (req: Request, res: Response) => {
     try {
       const { requestId, approved, adminEmail, adminBadge, adminPasscode, notes } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can authorize password resets.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can authorize password resets.',
         });
       }
 
@@ -412,14 +463,12 @@ async function startServer() {
   // 5d. Parameter Change Requests: Admin Review & Approve/Reject (Protected)
   app.post('/api/admin/review-change-request', async (req: Request, res: Response) => {
     try {
-      const { requestId, approved, adminEmail, adminBadge, adminPasscode, rejectionNote } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
+      const { requestId, approved, adminEmail, adminPasscode, rejectionNote } = req.body;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can approve or reject parameter proposals.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can approve or reject parameter proposals.',
         });
       }
 
@@ -519,13 +568,11 @@ async function startServer() {
   app.post('/api/twin/control', async (req: Request, res: Response) => {
     try {
       const { action, orgId = 'iiests-mech', adminEmail, adminBadge, adminPasscode, options } = req.body;
-      const headerAuth = (req.headers['x-admin-auth'] as string);
-      const actor = adminBadge || adminEmail || headerAuth;
 
-      if (!isAuthorizedAdmin(actor, adminPasscode)) {
+      if (!isRequestAuthorizedAdmin(req, adminPasscode)) {
         return res.status(403).json({
           success: false,
-          error: 'SECURITY VIOLATION: Only the 4 Designated System Administrators can control the Production Twin timer, pause/start, reset, or advance shift.',
+          error: 'SECURITY VIOLATION: Only the Designated System Administrators can control the Production Twin timer, pause/start, reset, or advance shift.',
         });
       }
 
@@ -538,12 +585,16 @@ async function startServer() {
       );
       if (result.success && result.state) {
         const liveRep = buildLiveShiftReportFromState(orgId, result.state);
-        await saveDailyShiftReport(orgId, {
-          ...liveRep,
-          lastAuditAction: `TWIN_${action}`,
-          lastAuditBy: adminEmail || ADMIN_EMAIL,
-          lastAuditTimestamp: new Date().toISOString(),
-        });
+        await saveDailyShiftReport(
+          orgId,
+          {
+            ...liveRep,
+            lastAuditAction: `TWIN_${action}`,
+            lastAuditBy: adminEmail || ADMIN_EMAIL,
+            lastAuditTimestamp: new Date().toISOString(),
+          },
+          { forceCloudSync: true }
+        );
       }
       res.json(result);
     } catch (err: any) {

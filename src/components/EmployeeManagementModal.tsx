@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Users,
   UserPlus,
@@ -60,6 +60,18 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
   const [filterRole, setFilterRole] = useState<string>('ALL');
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setConfirmDeleteId(null);
+      apiClient.getEmployees().then((freshList) => {
+        if (Array.isArray(freshList) && freshList.length > 0) {
+          onUpdateEmployees(freshList);
+        }
+      }).catch(() => {});
+    }
+  }, [isOpen]);
 
   // Form state for add / edit
   const [formData, setFormData] = useState<Partial<Employee>>({
@@ -78,9 +90,11 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
 
   const handleStartAdd = () => {
     if (!isAdmin) {
-      alert('Only System Administrators (Sayandip Mallick, Nilesh Banik, Soumyajit Chakraborty, Chitrayan Biswas) are authorized to add new employees to the plant roster.');
+      setSaveFeedback('Error: Only System Administrators (Sayandip Mallick, Nilesh Banik, Soumyajit Chakraborty, Chitrayan Biswas) are authorized to add new employees.');
       return;
     }
+    setSaveFeedback(null);
+    setConfirmDeleteId(null);
     setIsAddingNew(true);
     setEditingEmployeeId(null);
     setFormData({
@@ -91,7 +105,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
       assignedStationId: 'cnc_lathe',
       shift: 'SHIFT_1_DAY',
       skillCertification: 'NIMS Machining Certification',
-      hourlyWage: 36.0,
+      hourlyWage: 360.0,
       efficiencyRating: 1.0,
       status: 'ACTIVE',
       hireDate: new Date().toISOString().split('T')[0],
@@ -100,12 +114,25 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
 
   const handleStartEdit = (emp: Employee) => {
     if (!isAdmin) {
-      alert('Only System Administrators can edit employee records.');
+      setSaveFeedback('Error: Only System Administrators can edit employee records.');
       return;
     }
+    setSaveFeedback(null);
+    setConfirmDeleteId(null);
     setEditingEmployeeId(emp.id);
     setIsAddingNew(false);
-    setFormData({ ...emp });
+    setFormData({
+      ...emp,
+      name: emp.name || '',
+      employeeId: emp.employeeId || '',
+      role: emp.role || 'CNC_MACHINIST',
+      assignedStationId: emp.assignedStationId || 'cnc_lathe',
+      shift: emp.shift || 'SHIFT_1_DAY',
+      skillCertification: emp.skillCertification || '',
+      hourlyWage: emp.hourlyWage ?? 350,
+      efficiencyRating: emp.efficiencyRating ?? 1.0,
+      status: emp.status || 'ACTIVE',
+    });
   };
 
   const handleSaveForm = async (e: React.FormEvent) => {
@@ -120,7 +147,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
       if (isAddingNew) {
         const newEmp: Employee = {
           id: formData.id || `emp-${Date.now()}`,
-          employeeId: formData.employeeId || `ME-OPR-${Math.floor(1000 + Math.random() * 9000)}`,
+          employeeId: formData.employeeId?.trim() || `ME-OPR-${Math.floor(1000 + Math.random() * 9000)}`,
           name: formData.name.trim(),
           role: (formData.role as EmployeeRole) || 'CNC_MACHINIST',
           assignedStationId: formData.assignedStationId || 'ALL',
@@ -135,51 +162,64 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
         if (res.success && res.employee) {
           const freshList = await apiClient.getEmployees();
           onUpdateEmployees(freshList);
-          setSaveFeedback(`Employee ${newEmp.name} registered and saved.`);
+          setSaveFeedback(`Employee ${res.employee.name} registered and saved to database.`);
+          setIsAddingNew(false);
         } else {
-          onUpdateEmployees([...employees, newEmp]);
+          setSaveFeedback(`Error saving employee: ${(res as any).error || res.message || 'Server rejected update'}`);
         }
-        setIsAddingNew(false);
       } else if (editingEmployeeId) {
-        let savedEmp: Employee | null = null;
-        const updated = employees.map(emp => {
-          if (emp.id === editingEmployeeId) {
-            savedEmp = {
-              ...emp,
-              ...formData,
-              name: formData.name?.trim() || emp.name,
-              hourlyWage: Number(formData.hourlyWage) || emp.hourlyWage,
-              efficiencyRating: Number(formData.efficiencyRating) || emp.efficiencyRating,
-            } as Employee;
-            return savedEmp;
+        const existing = employees.find((emp) => emp.id === editingEmployeeId);
+        if (existing) {
+          const payloadEmp: Employee = {
+            ...existing,
+            ...formData,
+            id: existing.id,
+            name: formData.name?.trim() || existing.name,
+            employeeId: formData.employeeId?.trim() || existing.employeeId,
+            hourlyWage: Number(formData.hourlyWage) || existing.hourlyWage,
+            efficiencyRating: Number(formData.efficiencyRating) || existing.efficiencyRating,
+          } as Employee;
+          const res = await apiClient.updateEmployee(payloadEmp.id, payloadEmp, adminEmail, adminBadge);
+          if (res.success) {
+            const freshList = await apiClient.getEmployees();
+            onUpdateEmployees(freshList);
+            setSaveFeedback(`Employee ${res.employee?.name || payloadEmp.name} details saved to database.`);
+            setEditingEmployeeId(null);
+          } else {
+            setSaveFeedback(`Error saving employee: ${(res as any).error || res.message || 'Server rejected update'}`);
           }
-          return emp;
-        });
-        onUpdateEmployees(updated);
-        if (savedEmp) {
-          await apiClient.updateEmployee((savedEmp as Employee).id, savedEmp as Employee, adminEmail, adminBadge);
-          const freshList = await apiClient.getEmployees();
-          onUpdateEmployees(freshList);
-          setSaveFeedback(`Employee ${(savedEmp as Employee).name} details updated.`);
         }
-        setEditingEmployeeId(null);
       }
     } catch (err: any) {
       setSaveFeedback('Error saving employee: ' + (err.message || 'Unknown error'));
     } finally {
       setIsSaving(false);
-      setTimeout(() => setSaveFeedback(null), 3000);
+      setTimeout(() => setSaveFeedback(null), 4000);
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleConfirmDelete = async (id: string) => {
     if (!isAdmin) {
-      alert('Only System Administrators can remove employees.');
+      setSaveFeedback('Error: Only System Administrators can remove employees.');
       return;
     }
-    if (confirm('Are you sure you want to remove this employee from the plant roster?')) {
-      onUpdateEmployees(employees.filter(e => e.id !== id));
-      if (editingEmployeeId === id) setEditingEmployeeId(null);
+    setIsSaving(true);
+    try {
+      const res = await apiClient.deleteEmployee(id, adminEmail, adminBadge);
+      if (res.success) {
+        const freshList = await apiClient.getEmployees();
+        onUpdateEmployees(freshList);
+        if (editingEmployeeId === id) setEditingEmployeeId(null);
+        setSaveFeedback(res.message || 'Employee removed from plant roster.');
+      } else {
+        setSaveFeedback(`Error removing employee: ${res.error || res.message || 'Delete failed'}`);
+      }
+    } catch (err: any) {
+      setSaveFeedback(`Error removing employee: ${err.message || 'Network error'}`);
+    } finally {
+      setConfirmDeleteId(null);
+      setIsSaving(false);
+      setTimeout(() => setSaveFeedback(null), 4000);
     }
   };
 
@@ -277,6 +317,12 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {saveFeedback && !(isAddingNew || editingEmployeeId) && (
+            <div className={`p-3 rounded-xl text-xs font-medium border ${saveFeedback.includes('Error') ? 'bg-rose-950/80 text-rose-200 border-rose-700' : 'bg-emerald-950/80 text-emerald-200 border-emerald-700'}`}>
+              {saveFeedback}
+            </div>
+          )}
+
           {/* Add / Edit Form Drawer */}
           {(isAddingNew || editingEmployeeId) && (
             <form
@@ -328,7 +374,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                 <div>
                   <label className="text-slate-400 block mb-1">Operational Role *</label>
                   <select
-                    value={formData.role}
+                    value={formData.role || 'CNC_MACHINIST'}
                     onChange={e => setFormData(prev => ({ ...prev, role: e.target.value as EmployeeRole }))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                   >
@@ -346,10 +392,10 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                     <span className="absolute left-2.5 top-1.5 text-slate-500 font-mono">₹</span>
                     <input
                       type="number"
-                      step="5"
+                      step="any"
                       min="100"
                       max="2500"
-                      value={formData.hourlyWage || 350}
+                      value={formData.hourlyWage ?? 350}
                       onChange={e => setFormData(prev => ({ ...prev, hourlyWage: Number(e.target.value) }))}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-white font-mono"
                     />
@@ -359,7 +405,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                 <div>
                   <label className="text-slate-400 block mb-1">Assigned Station / Line</label>
                   <select
-                    value={formData.assignedStationId}
+                    value={formData.assignedStationId || 'cnc_lathe'}
                     onChange={e => setFormData(prev => ({ ...prev, assignedStationId: e.target.value }))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   >
@@ -381,7 +427,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                 <div>
                   <label className="text-slate-400 block mb-1">Shift Assignment</label>
                   <select
-                    value={formData.shift}
+                    value={formData.shift || 'SHIFT_1_DAY'}
                     onChange={e => setFormData(prev => ({ ...prev, shift: e.target.value as EmployeeShift }))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                   >
@@ -407,7 +453,7 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                 <div>
                   <label className="text-slate-400 block mb-1">Status</label>
                   <select
-                    value={formData.status}
+                    value={formData.status || 'ACTIVE'}
                     onChange={e => setFormData(prev => ({ ...prev, status: e.target.value as EmployeeStatus }))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                   >
@@ -508,22 +554,46 @@ export const EmployeeManagementModal: React.FC<EmployeeManagementModalProps> = (
                       </td>
                       <td className="py-3 px-4 text-right">
                         {isAdmin ? (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => handleStartEdit(emp)}
-                              className="p-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded transition"
-                              title="Edit employee details"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(emp.id)}
-                              className="p-1.5 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded transition"
-                              title="Remove from roster"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          confirmDeleteId === emp.id ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={() => handleConfirmDelete(emp.id)}
+                                className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-bold transition"
+                              >
+                                Confirm Remove
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px] transition"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(emp)}
+                                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded transition"
+                                title={`Edit ${emp.name}`}
+                                aria-label={`Edit ${emp.name}`}
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(emp.id)}
+                                className="p-1.5 bg-slate-800 hover:bg-rose-950 text-rose-400 rounded transition"
+                                title={`Remove ${emp.name}`}
+                                aria-label={`Remove ${emp.name}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )
                         ) : (
                           <span className="text-[10px] text-slate-500 font-mono">Protected</span>
                         )}

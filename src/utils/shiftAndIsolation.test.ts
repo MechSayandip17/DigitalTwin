@@ -17,8 +17,12 @@ import {
   buildUnifiedShiftReportPayload,
 } from './shiftSummaryReport';
 import { buildAuditPdfRows } from './auditPdfExport';
-import { createInitialPlantState } from '../simulation/plantEngine';
+import { createInitialPlantState, tickSimulation, advanceToNextDay } from '../simulation/plantEngine';
 import { calculatePlantEnergyAnalytics } from '../simulation/energyEngine';
+import {
+  computeAdvanceDayArrears,
+  pickAuthoritativeControlBase,
+} from './arrearsRollover';
 
 test('shiftTime formats 12-hour and 24-hour times dynamically without hardcoded 4:00 PM', () => {
   assert.equal(formatHourOfDay(8), '08:00 AM');
@@ -155,4 +159,153 @@ test('buildAuditPdfRows formats audit records cleanly for PDF table generation',
   assert.equal(rows[0].action, 'ADVANCE DAY');
   assert.equal(rows[0].adminActor, 'sayandipmallickclassf@gmail.com (CHIEF-ENG-01)');
   assert.equal(rows[0].target, 'Shift Day 4');
+});
+
+test('Reset with partial server config followed by Start keeps shift open and arrears at 0', () => {
+  // Simulate a partial server RESET payload missing shiftDurationHours and workerFatiguePercentage
+  const partialResetConfig = {
+    simulatedDate: '2026-11-13',
+    simulatedDayCount: 1,
+    simulatedSecondsOfDay: 8 * 3600,
+    arrearsUnits: 200,
+    shiftClosedForDayCount: 1,
+    dailyTargetUnits: 120,
+    shiftStartHour: 8,
+    dailyRmPerTruck: 120,
+    trucks: {
+      rm1: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false },
+      rm2: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false },
+      rm3: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false },
+    },
+  } as any;
+
+  const resetState = createInitialPlantState(partialResetConfig, false);
+  assert.equal(resetState.config.shiftDurationHours, 8);
+  assert.equal(resetState.config.arrearsUnits, 0);
+  assert.equal(resetState.config.isShiftOpen, true);
+  assert.equal(resetState.config.workerFatiguePercentage, 5);
+  assert.equal(resetState.config.shiftClosedForDayCount, undefined);
+
+  // Now start simulation and advance first ticks
+  let running = { ...resetState, isRunning: true };
+  running = tickSimulation(running, 0.1);
+  running = tickSimulation(running, 1.0);
+
+  assert.equal(running.config.isShiftOpen, true);
+  assert.equal(running.config.arrearsUnits, 0);
+  assert.equal(running.config.shiftClosedForDayCount, undefined);
+});
+
+test('computeAdvanceDayArrears prevents double-counting when shift already closed on same day', () => {
+  const alreadyClosed = computeAdvanceDayArrears({
+    dailyTargetUnits: 120,
+    completedCount: 30,
+    arrearsUnits: 90,
+    simulatedDayCount: 2,
+    shiftClosedForDayCount: 2,
+    trucks: {
+      rm1: { enabled: true, unitsDelivered: 120 },
+      rm2: { enabled: true, unitsDelivered: 120 },
+      rm3: { enabled: true, unitsDelivered: 120 },
+    },
+  });
+
+  assert.equal(alreadyClosed.alreadySettledAtShiftClose, true);
+  assert.equal(alreadyClosed.newArrears, 90);
+
+  // Mid-shift advance (shift NOT closed yet) calculates deficit accurately once
+  const midShiftDeficit = computeAdvanceDayArrears({
+    dailyTargetUnits: 120,
+    completedCount: 45,
+    arrearsUnits: 20,
+    simulatedDayCount: 2,
+    shiftClosedForDayCount: 1,
+    trucks: {
+      rm1: { enabled: true, unitsDelivered: 120 },
+      rm2: { enabled: true, unitsDelivered: 120 },
+      rm3: { enabled: true, unitsDelivered: 120 },
+    },
+  });
+
+  assert.equal(midShiftDeficit.alreadySettledAtShiftClose, false);
+  assert.equal(midShiftDeficit.unfinishedToday, 75);
+  assert.equal(midShiftDeficit.newArrears, 95);
+
+  // Surplus completion above dailyTargetUnits pays down prior arrears
+  const surplusPaydown = computeAdvanceDayArrears({
+    dailyTargetUnits: 120,
+    completedCount: 150,
+    arrearsUnits: 50,
+    simulatedDayCount: 3,
+    trucks: {
+      rm1: { enabled: true, unitsDelivered: 120 },
+      rm2: { enabled: true, unitsDelivered: 120 },
+      rm3: { enabled: true, unitsDelivered: 120 },
+    },
+  });
+
+  assert.equal(surplusPaydown.surplusFinished, 30);
+  assert.equal(surplusPaydown.newArrears, 20);
+
+  // Disabled trucks -> 0 inflow target -> completed units pay down backlog without adding target deficit
+  const disabledTrucks = computeAdvanceDayArrears({
+    dailyTargetUnits: 120,
+    completedCount: 25,
+    arrearsUnits: 80,
+    simulatedDayCount: 4,
+    trucks: {
+      rm1: { enabled: false, unitsDelivered: 120 },
+      rm2: { enabled: false, unitsDelivered: 120 },
+      rm3: { enabled: false, unitsDelivered: 120 },
+    },
+  });
+
+  assert.equal(disabledTrucks.isTruckInflowTurnedOff, true);
+  assert.equal(disabledTrucks.todayTarget, 0);
+  assert.equal(disabledTrucks.newArrears, 55);
+});
+
+test('advanceToNextDay carries exact arrears without double-counting after shift close', () => {
+  const initial = createInitialPlantState();
+  initial.config.dailyTargetUnits = 120;
+  initial.config.arrearsUnits = 90;
+  initial.config.simulatedDayCount = 1;
+  initial.config.shiftClosedForDayCount = 1; // already closed Day 1 shift
+  initial.completedCount = 30;
+
+  const nextDay = advanceToNextDay(initial);
+  assert.equal(nextDay.config.simulatedDayCount, 2);
+  assert.equal(nextDay.config.arrearsUnits, 90);
+  assert.equal(nextDay.completedCount, 0);
+  assert.equal(nextDay.config.isShiftOpen, true);
+});
+
+test('pickAuthoritativeControlBase keeps fresher live client clock on PAUSE instead of stale 08:00 AM disk state', () => {
+  const staleDiskState = {
+    timeSeconds: 0,
+    _serverSavedTimestamp: 1000,
+    config: {
+      simulatedDayCount: 1,
+      simulatedSecondsOfDay: 8 * 3600,
+      shiftDurationHours: 8,
+    },
+    stations: { cnc_lathe: { processedCount: 0 } },
+  };
+
+  const liveClientState = {
+    timeSeconds: 1850,
+    completedCount: 14,
+    _savedWallTime: 5000,
+    config: {
+      simulatedDayCount: 1,
+      simulatedSecondsOfDay: 8 * 3600 + 1850,
+      shiftDurationHours: 10,
+    },
+    stations: { cnc_lathe: { processedCount: 14 } },
+  };
+
+  const picked = pickAuthoritativeControlBase(staleDiskState, liveClientState);
+  assert.equal(picked.timeSeconds, 1850);
+  assert.equal(picked.config.simulatedSecondsOfDay, 8 * 3600 + 1850);
+  assert.equal(picked.config.shiftDurationHours, 10);
 });

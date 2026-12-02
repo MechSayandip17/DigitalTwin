@@ -38,6 +38,7 @@ import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { calculatePlantEnergyAnalytics } from './simulation/energyEngine';
 import { generateShiftSummaryReport, buildUnifiedShiftReportPayload } from './utils/shiftSummaryReport';
 import { formatHourOfDay } from './utils/shiftTime';
+import { computeAdvanceDayArrears } from './utils/arrearsRollover';
 import {
   canPersistToProductionStore,
   resolveEnvironmentStorageKey,
@@ -95,6 +96,8 @@ import { apiClient } from './services/apiClient';
 import {
   testFirestoreConnection,
   subscribeParameterChangeRequests,
+  subscribeFirestoreQuotaStatus,
+  getClientFirestoreStatus,
 } from './services/firebaseClient';
 
 export default function App() {
@@ -246,6 +249,8 @@ export default function App() {
   const [isProcessingAction, setIsProcessingAction] = useState(false);
   const [changeRequests, setChangeRequests] = useState<ParameterChangeRequest[]>([]);
   const [firebaseConnected, setFirebaseConnected] = useState<boolean>(true);
+  const [firebaseQuotaInfo, setFirebaseQuotaInfo] = useState(() => getClientFirestoreStatus());
+  const [quotaBannerDismissed, setQuotaBannerDismissed] = useState<boolean>(false);
   const [liveSyncedReportMeta, setLiveSyncedReportMeta] = useState<{
     syncedAt?: string;
     lastAuditAction?: string;
@@ -253,14 +258,44 @@ export default function App() {
     remoteDayNumber?: number;
   }>({});
 
-  // Validate Firestore connection on boot (per Firebase skill guidelines)
+  // Validate Firestore connection on boot and monitor server/client quota state
   useEffect(() => {
     testFirestoreConnection().then((res) => {
       setFirebaseConnected(res.connected);
       if (res.connected) {
         console.log(`[DigiTwin] Firebase connected to ${res.projectId} (DB: ${res.databaseId}, Storage: ${res.storageBucket})`);
       }
+      if (res.quotaExceeded) {
+        setFirebaseQuotaInfo(getClientFirestoreStatus());
+      }
     });
+
+    const unsubQuota = subscribeFirestoreQuotaStatus(() => {
+      setFirebaseQuotaInfo(getClientFirestoreStatus());
+    });
+
+    const refreshServerStatus = () => {
+      apiClient.getFirebaseStatus().then((status) => {
+        if (status.quotaExceeded) {
+          setFirebaseQuotaInfo((prev) => ({
+            ...prev,
+            quotaExceeded: true,
+            projectId: status.projectId || prev.projectId,
+            databaseId: status.databaseId || prev.databaseId,
+            pricingUrl: status.pricingUrl || prev.pricingUrl,
+            consoleUrl: status.consoleUrl || prev.consoleUrl,
+            lastReason: status.lastReason || prev.lastReason,
+          }));
+        }
+      });
+    };
+
+    refreshServerStatus();
+    const statusPoll = setInterval(refreshServerStatus, 15000);
+    return () => {
+      unsubQuota();
+      clearInterval(statusPoll);
+    };
   }, []);
 
   // Load change requests for admin review and subscribe to real-time updates
@@ -487,48 +522,84 @@ export default function App() {
   // 3. Employee Roster Management: Only Admins can add or edit employee records
   const canManageEmployees = isAdmin;
 
-  // Auto-save tenant simulation state: STRICT PRODUCTION ISOLATION
-  useEffect(() => {
-    if (!authSession.isAuthenticated) return;
+  const lastLocalMutationRef = useRef<number>(0);
+
+  const flushStateToStorage = (nextState: PlantSimulationState, forceServerSync: boolean = true) => {
+    if (!authSession.isAuthenticated || !nextState) return;
     const activeOrg = authSession.operator?.organisationId || 'iiests-mech';
+    const nowWall = Date.now();
+    lastLocalMutationRef.current = nowWall;
 
-    if (!canPersistToProductionStore(authSession.environment, simulationState?.targetEnvironment)) {
+    if (!canPersistToProductionStore(authSession.environment, nextState?.targetEnvironment)) {
       const sandboxKey = resolveEnvironmentStorageKey(authSession.environment, activeOrg);
-      const timer = setTimeout(() => {
-        try {
-          localStorage.setItem(
-            sandboxKey,
-            JSON.stringify({
-              ...simulationState,
-              targetEnvironment: authSession.environment,
-              _savedWallTime: Date.now(),
-            })
-          );
-        } catch {
-          // ignore
-        }
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-
-    const timer = setTimeout(() => {
       try {
-        const prodSnapshot = {
-          ...simulationState,
-          targetEnvironment: 'PRODUCTION' as const,
-          _savedWallTime: Date.now(),
-        };
-        localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodSnapshot));
-        localStorage.setItem('aerotwin_last_saved_wall_time', String(Date.now()));
-        localStorage.setItem('aerotwin_plant_config', JSON.stringify(simulationState.config));
-        localStorage.setItem(`aerotwin_tenant_state_${activeOrg}`, JSON.stringify(prodSnapshot));
-        apiClient.saveTenantState(activeOrg, prodSnapshot);
+        localStorage.setItem(
+          sandboxKey,
+          JSON.stringify({
+            ...nextState,
+            targetEnvironment: authSession.environment,
+            _savedWallTime: nowWall,
+          })
+        );
       } catch {
         // ignore
       }
-    }, 2000);
+      return;
+    }
+
+    try {
+      const prodSnapshot: PlantSimulationState = {
+        ...nextState,
+        targetEnvironment: 'PRODUCTION',
+        _savedWallTime: nowWall,
+      };
+      localStorage.setItem('aerotwin_saved_simulation_full', JSON.stringify(prodSnapshot));
+      localStorage.setItem('aerotwin_last_saved_wall_time', String(nowWall));
+      localStorage.setItem('aerotwin_plant_config', JSON.stringify(prodSnapshot.config));
+      localStorage.setItem(`aerotwin_tenant_state_${activeOrg}`, JSON.stringify(prodSnapshot));
+      if (forceServerSync) {
+        apiClient.saveTenantState(activeOrg, prodSnapshot).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  // Continuous periodic flush while running (eliminates 2s debounce starvation from 100ms tick loop)
+  useEffect(() => {
+    if (!authSession.isAuthenticated || !simulationState.isRunning) return;
+    const flushInterval = setInterval(() => {
+      flushStateToStorage(stateRef.current, true);
+    }, 2500);
+    return () => clearInterval(flushInterval);
+  }, [
+    authSession.isAuthenticated,
+    authSession.environment,
+    authSession.operator?.organisationId,
+    simulationState.isRunning,
+  ]);
+
+  // Immediate/short-debounce persistence when paused or discrete shift state changes
+  useEffect(() => {
+    if (!authSession.isAuthenticated) return;
+    if (simulationState.isRunning) return;
+    const timer = setTimeout(() => {
+      flushStateToStorage(stateRef.current, true);
+    }, 350);
     return () => clearTimeout(timer);
-  }, [simulationState, authSession]);
+  }, [
+    authSession.isAuthenticated,
+    authSession.environment,
+    authSession.operator?.organisationId,
+    simulationState.isRunning,
+    simulationState.config.simulatedDayCount,
+    simulationState.config.shiftDurationHours,
+    simulationState.config.shiftStartHour,
+    simulationState.config.dailyTargetUnits,
+    simulationState.config.arrearsUnits,
+    simulationState.completedCount,
+    simulationState.rejectedCount,
+  ]);
 
   const handleSignOut = () => {
     const activeOrg = authSession.operator?.organisationId || 'iiests-mech';
@@ -600,12 +671,21 @@ export default function App() {
   // Admin approves or rejects proposal
   const handleReviewProposal = async (requestId: string, approved: boolean) => {
     const targetReq = changeRequests.find(r => r.id === requestId);
-    const res = await apiClient.reviewChangeRequest(requestId, approved, authSession.operator.email);
+    const res = await apiClient.reviewChangeRequest(
+      requestId,
+      approved,
+      authSession.operator?.email,
+      authSession.operator?.badgeId
+    );
+    if (!res.success) {
+      setSweepToast(`Proposal Review Blocked: ${res.message || 'Admin authorization failed'}`);
+      return;
+    }
     if (approved && targetReq) {
-      setSimulationState(prev => ({
-        ...prev,
-        config: { ...prev.config, ...targetReq.proposedChanges },
-      }));
+      const changes = targetReq.proposedChanges || targetReq.proposedConfigChanges || {};
+      const next = updatePlantOperationalConfig(stateRef.current, changes);
+      setSimulationState(next);
+      flushStateToStorage(next, true);
       setSweepToast(`Proposal Approved: Changes applied to ${authSession.operator.organisation} twin!`);
     } else {
       setSweepToast(`Proposal ${approved ? 'approved' : 'rejected'}.`);
@@ -642,14 +722,18 @@ export default function App() {
       apiClient.saveDailyShiftReport(orgId, unified).catch(() => {});
     };
 
-    // Push immediately on login / shift close / day / target / config change
+    // Push immediately on login / pause / shift close / day / target / config change
     pushShiftReport();
-    const interval = setInterval(pushShiftReport, 3500);
+    if (!simulationState.isRunning) {
+      return;
+    }
+    const interval = setInterval(pushShiftReport, 10000);
     return () => clearInterval(interval);
   }, [
     authSession.isAuthenticated,
     authSession.environment,
     authSession.operator?.organisationId,
+    simulationState.isRunning,
     simulationState.config.isShiftOpen,
     simulationState.config.shiftDurationHours,
     simulationState.config.shiftStartHour,
@@ -684,7 +768,10 @@ export default function App() {
   // Auto-trigger Shift Summary Modal and flush report immediately when shift closes
   const prevIsShiftOpenRef = useRef(simulationState?.config?.isShiftOpen ?? true);
   useEffect(() => {
-    if (prevIsShiftOpenRef.current && !simulationState?.config?.isShiftOpen) {
+    const isShiftOpenNow = simulationState?.config?.isShiftOpen ?? true;
+    const simSec = simulationState?.config?.simulatedSecondsOfDay ?? 8 * 3600;
+    const shiftStartSec = (simulationState?.config?.shiftStartHour ?? 8) * 3600;
+    if (prevIsShiftOpenRef.current && !isShiftOpenNow && simSec > shiftStartSec) {
       setIsShiftSummaryOpen(true);
       if (authSession.isAuthenticated && canPersistToProductionStore(authSession.environment, simulationState?.targetEnvironment)) {
         const orgId = authSession.operator?.organisationId || 'iiests-mech';
@@ -692,7 +779,7 @@ export default function App() {
         apiClient.saveDailyShiftReport(orgId, { ...unified, lastAuditAction: 'SHIFT_CLOSED' }).catch(() => {});
       }
     }
-    prevIsShiftOpenRef.current = simulationState.config.isShiftOpen;
+    prevIsShiftOpenRef.current = isShiftOpenNow;
   }, [simulationState.config.isShiftOpen]);
 
   // Simulation timer loop
@@ -715,19 +802,36 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  // Multi-Device Production Twin Sync: keeps devices synchronized with continuous plant progression
+  // Multi-Device Production Twin Sync: keeps devices synchronized without clobbering recent local edits
   useEffect(() => {
     if (!authSession.isAuthenticated || authSession.environment !== 'PRODUCTION') return;
     const orgId = authSession.operator?.organisationId || 'iiests-mech';
 
     const syncInterval = setInterval(async () => {
+      if (Date.now() - lastLocalMutationRef.current < 3500) return;
       try {
         const remote = await apiClient.loadTenantState(orgId);
-        if (remote && isValidProductionSnapshot(remote) && remote.isRunning && !simulationState.isRunning) {
-          let updatedState: PlantSimulationState = { ...remote, isRunning: true, targetEnvironment: 'PRODUCTION' };
-          const serverSavedTime = remote._serverSavedTimestamp;
-          if (serverSavedTime) {
-            const elapsed = Math.max(0, (Date.now() - serverSavedTime) / 1000);
+        if (!remote || !isValidProductionSnapshot(remote)) return;
+
+        const curr = stateRef.current;
+        const remoteTs = Number(remote._serverSavedTimestamp || remote._savedWallTime || 0);
+        const localTs = Number(curr._serverSavedTimestamp || curr._savedWallTime || 0);
+        const remoteDay = Number(remote.config?.simulatedDayCount ?? 1);
+        const localDay = Number(curr.config?.simulatedDayCount ?? 1);
+
+        const remoteStartedWhileLocalIdle = remote.isRunning && !curr.isRunning && remoteTs > localTs + 500;
+        const remotePausedRemotely =
+          !remote.isRunning && curr.isRunning && remoteTs > lastLocalMutationRef.current + 3500;
+        const remoteAdvancedDay = remoteDay > localDay && remoteTs > localTs + 500;
+
+        if (remoteStartedWhileLocalIdle || remotePausedRemotely || remoteAdvancedDay) {
+          let updatedState: PlantSimulationState = {
+            ...remote,
+            isRunning: Boolean(remote.isRunning),
+            targetEnvironment: 'PRODUCTION',
+          };
+          if (updatedState.isRunning && remoteTs) {
+            const elapsed = Math.max(0, (Date.now() - remoteTs) / 1000);
             if (elapsed > 0.5 && elapsed < 86400 * 7) {
               const speed = remote.simulationSpeed || 1;
               const simSecs = elapsed * speed;
@@ -746,9 +850,9 @@ export default function App() {
     }, 4000);
 
     return () => clearInterval(syncInterval);
-  }, [authSession.isAuthenticated, authSession.environment, simulationState.isRunning]);
+  }, [authSession.isAuthenticated, authSession.environment, authSession.operator?.organisationId]);
 
-  // Centralized confirmed action executor: calls server-authoritative API
+  // Centralized confirmed action executor: calls server-authoritative API with live client snapshot
   const handleExecuteConfirmedAction = async () => {
     if (!confirmModal) return;
     const { action } = confirmModal;
@@ -758,47 +862,113 @@ export default function App() {
     const orgId = authSession.operator?.organisationId || 'iiests-mech';
     const adminEmail = authSession.operator?.email;
     const adminBadge = authSession.operator?.badgeId;
+    const liveSnapshot: PlantSimulationState = {
+      ...stateRef.current,
+      targetEnvironment: isProduction ? 'PRODUCTION' : authSession.environment,
+      activeOperatorName: authSession.operator?.name || 'Plant Operator',
+      _savedWallTime: Date.now(),
+    };
+    lastLocalMutationRef.current = Date.now();
 
     try {
       if (isProduction && isAdmin) {
-        // PRODUCTION: execute through server-authoritative controller
-        const res = await apiClient.controlProductionTwin(action, orgId, adminEmail, adminBadge);
+        // PRODUCTION: execute through server-authoritative controller with live state snapshot
+        const res = await apiClient.controlProductionTwin(action, orgId, adminEmail, adminBadge, {
+          currentState: liveSnapshot,
+          operatorName: authSession.operator?.name || adminEmail,
+        });
         if (res.success && res.state) {
-          setSimulationState(prev => {
-            const serverState = res.state;
-            if (action === 'RESET') {
-              const resetConfig = serverState.config || prev.config;
-              return { ...createInitialPlantState(resetConfig, false), targetEnvironment: 'PRODUCTION' };
-            }
-            if (action === 'ADVANCE_DAY') {
-              let updated = advanceToNextDay(prev);
-              if (serverState.config) {
-                updated = {
-                  ...updated,
-                  targetEnvironment: 'PRODUCTION',
-                  config: { ...updated.config, ...serverState.config },
-                };
-              }
-              return updated;
-            }
-            // START / PAUSE
-            return {
-              ...prev,
-              ...(serverState.stations ? serverState : {}),
-              isRunning: serverState.isRunning !== undefined ? serverState.isRunning : prev.isRunning,
-              targetEnvironment: 'PRODUCTION',
-              config: serverState.config ? { ...prev.config, ...serverState.config } : prev.config,
-              _serverSavedTimestamp: serverState._serverSavedTimestamp || Date.now(),
+          const serverState = res.state;
+          let committedNext: PlantSimulationState | null = null;
+
+          if (action === 'RESET') {
+            setIsShiftSummaryOpen(false);
+            const resetConfig = {
+              ...liveSnapshot.config,
+              ...(serverState.config || {}),
+              shiftDurationHours: serverState.config?.shiftDurationHours ?? liveSnapshot.config.shiftDurationHours ?? 8,
+              shiftStartHour: serverState.config?.shiftStartHour ?? liveSnapshot.config.shiftStartHour ?? 8,
+              dailyTargetUnits: serverState.config?.dailyTargetUnits ?? liveSnapshot.config.dailyTargetUnits ?? 120,
+              shiftClosedForDayCount: undefined,
+              arrearsUnits: 0,
+              isShiftOpen: true,
             };
-          });
+            committedNext = {
+              ...createInitialPlantState(resetConfig, false),
+              targetEnvironment: 'PRODUCTION',
+              _serverSavedTimestamp: serverState._serverSavedTimestamp || Date.now(),
+              _savedWallTime: Date.now(),
+            };
+            setSimulationState(committedNext);
+            try {
+              localStorage.removeItem('aerotwin_saved_simulation_full');
+              localStorage.removeItem(`aerotwin_tenant_state_${orgId}`);
+              flushStateToStorage(committedNext, true);
+            } catch {}
+          } else if (action === 'ADVANCE_DAY') {
+            let updated = advanceToNextDay(liveSnapshot);
+            if (serverState.config) {
+              const resolvedArrears = serverState.config.arrearsUnits ?? updated.config.arrearsUnits;
+              const resolvedHistory = Array.isArray(updated.performanceHistory)
+                ? updated.performanceHistory.map((row, idx, arr) =>
+                    idx >= arr.length - 2
+                      ? { ...row, arrearsBacklog: resolvedArrears, cumulativeBacklog: resolvedArrears }
+                      : row
+                  )
+                : updated.performanceHistory;
+              updated = {
+                ...updated,
+                targetEnvironment: 'PRODUCTION',
+                completedCount: 0,
+                rejectedCount: 0,
+                timeSeconds: 0,
+                config: {
+                  ...updated.config,
+                  ...serverState.config,
+                  arrearsUnits: resolvedArrears,
+                  shiftClosedForDayCount: undefined,
+                },
+                performanceHistory: resolvedHistory,
+                _serverSavedTimestamp: serverState._serverSavedTimestamp || Date.now(),
+                _savedWallTime: Date.now(),
+              };
+            }
+            committedNext = updated;
+            setSimulationState(committedNext);
+            flushStateToStorage(committedNext, true);
+          } else {
+            // START / PAUSE: NEVER rewind live clock/stations/entities/config to stale disk state!
+            const useServer =
+              serverState.stations &&
+              serverState.config &&
+              (serverState.config.simulatedDayCount > liveSnapshot.config.simulatedDayCount ||
+                (serverState.config.simulatedDayCount === liveSnapshot.config.simulatedDayCount &&
+                  (serverState.timeSeconds ?? 0) > liveSnapshot.timeSeconds + 2));
+
+            const base = useServer ? serverState : liveSnapshot;
+            const nextStartOrPauseState: PlantSimulationState = {
+              ...base,
+              isRunning: action === 'START',
+              targetEnvironment: 'PRODUCTION',
+              activeOperatorName: authSession.operator?.name || base.activeOperatorName || 'Plant Operator',
+              _serverSavedTimestamp: serverState._serverSavedTimestamp || Date.now(),
+              _savedWallTime: Date.now(),
+            };
+            committedNext = nextStartOrPauseState;
+            setSimulationState(nextStartOrPauseState);
+            flushStateToStorage(nextStartOrPauseState, false);
+          }
+
           setSweepToast(`✅ Server Clock Action [${action}] committed to all nodes.`);
+        } else if (res.statusCode && res.statusCode >= 400) {
+          setSweepToast(`❌ Action Rejected (${res.statusCode}): ${res.error || res.message || 'Authorization error'}`);
         } else {
           applyLocalSimulationAction(action);
         }
       } else {
         applyLocalSimulationAction(action);
       }
-    } catch (err: any) {
+    } catch {
       applyLocalSimulationAction(action);
     } finally {
       setIsProcessingAction(false);
@@ -831,6 +1001,7 @@ export default function App() {
         return updated;
       });
     } else if (action === 'RESET') {
+      setIsShiftSummaryOpen(false);
       const todayStr = getTodayCalendarDateString();
       setSimulationState(prev => {
         const startHr = prev.config.shiftStartHour ?? 8;
@@ -839,11 +1010,22 @@ export default function App() {
           simulatedDate: todayStr,
           simulatedDayCount: 1,
           simulatedSecondsOfDay: startHr * 3600,
+          shiftDurationHours: prev.config.shiftDurationHours ?? 8,
+          dailyTargetUnits:
+            prev.config.dailyTargetUnits === 360 && prev.config.dailyRmPerTruck === 120
+              ? 120
+              : (prev.config.dailyTargetUnits ?? 120),
           arrearsUnits: 0,
+          completedToday: 0,
+          completedCumulative: 0,
+          energyConsumedTodayKwh: 0,
+          workerFatiguePercentage: 5,
+          isShiftOpen: true,
+          shiftClosedForDayCount: undefined,
           trucks: {
-            rm1: { ...prev.config.trucks.rm1, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false, arrivalTimestamp: `${startHr}:00` },
-            rm2: { ...prev.config.trucks.rm2, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false, arrivalTimestamp: `${startHr}:00` },
-            rm3: { ...prev.config.trucks.rm3, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false, arrivalTimestamp: `${startHr}:00` },
+            rm1: { ...prev.config.trucks.rm1, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false },
+            rm2: { ...prev.config.trucks.rm2, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false },
+            rm3: { ...prev.config.trucks.rm3, unitsLeftToUnload: prev.config.dailyRmPerTruck, hasArrived: false, isUnloading: false },
           },
         };
         const next: PlantSimulationState = {
@@ -941,18 +1123,30 @@ export default function App() {
       return;
     }
 
-    const currentDay = simulationState.config.simulatedDayCount || 1;
+    const live = stateRef.current;
+    const currentDay = live.config.simulatedDayCount || 1;
     const nextDay = currentDay + 1;
-    const startTimeFormatted = formatHourOfDay(simulationState.config.shiftStartHour ?? 8);
+    const startTimeFormatted = formatHourOfDay(live.config.shiftStartHour ?? 8);
+    const arrearsProjection = computeAdvanceDayArrears({
+      dailyTargetUnits: live.config.dailyTargetUnits,
+      completedCount: live.completedCount,
+      arrearsUnits: live.config.arrearsUnits,
+      simulatedDayCount: currentDay,
+      shiftClosedForDayCount: live.config.shiftClosedForDayCount,
+      trucks: live.config.trucks,
+    });
+    const settlementNote = arrearsProjection.alreadySettledAtShiftClose
+      ? `• Day ${currentDay} shift close already settled arrears (${arrearsProjection.newArrears} units, no double-count)`
+      : `• Completed Today: ${live.completedCount} / Target: ${arrearsProjection.todayTarget} u → Day ${nextDay} Arrears Backlog: ${arrearsProjection.newArrears} units`;
 
     setConfirmModal({
       isOpen: true,
       action: 'ADVANCE_DAY',
       title: `Advance Plant to Day ${nextDay}`,
       description: `Advancing to Day ${nextDay} will:
-• Roll any unfinished output into tomorrow's arrears backlog
+${settlementNote}
 • Reset the shift clock to ${startTimeFormatted} for Day ${nextDay}
-• Dispatch fresh raw material infeed trucks (360 units across RM1, RM2, RM3)
+• Dispatch fresh raw material infeed trucks (based on enabled line quotas)
 • Increment the plant calendar monotonically (Day ${currentDay} → Day ${nextDay})
 • Re-sync all connected terminals to the unified Day ${nextDay} shift.`,
       confirmLabel: `Advance to Day ${nextDay}`,
@@ -964,100 +1158,108 @@ export default function App() {
     mode: 'MANUAL_HUMAN' | 'FORKLIFT' | 'OVERHEAD_CRANE',
     line?: 'RM1' | 'RM2' | 'RM3'
   ) => {
-    setSimulationState(prev => {
-      const nextConfig = { ...prev.config };
-      if (line === 'RM1') {
-        nextConfig.trucks = {
-          ...nextConfig.trucks,
-          rm1: { ...nextConfig.trucks.rm1, unloadingMode: mode },
-        };
-      } else if (line === 'RM2') {
-        nextConfig.trucks = {
-          ...nextConfig.trucks,
-          rm2: { ...nextConfig.trucks.rm2, unloadingMode: mode },
-        };
-      } else if (line === 'RM3') {
-        nextConfig.trucks = {
-          ...nextConfig.trucks,
-          rm3: { ...nextConfig.trucks.rm3, unloadingMode: mode },
-        };
-      } else {
-        nextConfig.unloadingMode = mode;
-        nextConfig.trucks = {
-          ...nextConfig.trucks,
-          rm1: { ...nextConfig.trucks.rm1, unloadingMode: mode },
-          rm2: { ...nextConfig.trucks.rm2, unloadingMode: mode },
-          rm3: { ...nextConfig.trucks.rm3, unloadingMode: mode },
-        };
-      }
-      return updatePlantOperationalConfig(prev, nextConfig);
-    });
+    const prev = stateRef.current;
+    const nextConfig = { ...prev.config };
+    if (line === 'RM1') {
+      nextConfig.trucks = {
+        ...nextConfig.trucks,
+        rm1: { ...nextConfig.trucks.rm1, unloadingMode: mode },
+      };
+    } else if (line === 'RM2') {
+      nextConfig.trucks = {
+        ...nextConfig.trucks,
+        rm2: { ...nextConfig.trucks.rm2, unloadingMode: mode },
+      };
+    } else if (line === 'RM3') {
+      nextConfig.trucks = {
+        ...nextConfig.trucks,
+        rm3: { ...nextConfig.trucks.rm3, unloadingMode: mode },
+      };
+    } else {
+      nextConfig.unloadingMode = mode;
+      nextConfig.trucks = {
+        ...nextConfig.trucks,
+        rm1: { ...nextConfig.trucks.rm1, unloadingMode: mode },
+        rm2: { ...nextConfig.trucks.rm2, unloadingMode: mode },
+        rm3: { ...nextConfig.trucks.rm3, unloadingMode: mode },
+      };
+    }
+    const next = updatePlantOperationalConfig(prev, nextConfig);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleToggleManualStop = (stationId: string) => {
-    setSimulationState(prev => toggleStationManualStop(prev, stationId));
+    const next = toggleStationManualStop(stateRef.current, stationId);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const [failureNotification, setFailureNotification] = useState<string | null>(null);
 
   const handleInjectFault = (stationId: string, fault: FaultType) => {
-    setSimulationState(prev => injectPlantFault(prev, stationId, fault));
+    const next = injectPlantFault(stateRef.current, stationId, fault);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleRepair = (stationId: string) => {
-    setSimulationState(prev => performStationMaintenance(prev, stationId));
+    const next = performStationMaintenance(stateRef.current, stationId);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleRandomizeFailure = () => {
-    setSimulationState(prev => {
-      const res = triggerRandomMachineFailure(prev);
-      if (res) {
-        setFailureNotification(`⚠️ Random Failure Triggered: ${res.fault.replace(/_/g, ' ')} on ${res.stationName}`);
-        setTimeout(() => setFailureNotification(null), 5000);
-        return res.state;
-      } else {
-        setFailureNotification(`ℹ️ All operating machines are already running under simulated fault conditions.`);
-        setTimeout(() => setFailureNotification(null), 3000);
-        return prev;
-      }
-    });
+    const res = triggerRandomMachineFailure(stateRef.current);
+    if (res) {
+      setFailureNotification(`⚠️ Random Failure Triggered: ${res.fault.replace(/_/g, ' ')} on ${res.stationName}`);
+      setTimeout(() => setFailureNotification(null), 5000);
+      setSimulationState(res.state);
+      flushStateToStorage(res.state, true);
+    } else {
+      setFailureNotification(`ℹ️ All operating machines are already running under simulated fault conditions.`);
+      setTimeout(() => setFailureNotification(null), 3000);
+    }
   };
 
   const handleRepairAll = () => {
-    setSimulationState(prev => {
-      const updated = clearAllStationFaults(prev);
-      setFailureNotification(`✅ Restored all plant equipment to nominal operating status.`);
-      setTimeout(() => setFailureNotification(null), 4000);
-      return updated;
-    });
+    const updated = clearAllStationFaults(stateRef.current);
+    setFailureNotification(`✅ Restored all plant equipment to nominal operating status.`);
+    setTimeout(() => setFailureNotification(null), 4000);
+    setSimulationState(updated);
+    flushStateToStorage(updated, true);
   };
 
   const handleToggleRandomFailures = () => {
-    setSimulationState(prev => {
-      const nextVal = !prev.config.randomFailuresEnabled;
-      setFailureNotification(nextVal ? `⚡ Stochastic Failure Simulation Enabled (MTBF: ${prev.config.mtbfHours}h)` : `🛑 Stochastic Machine Failures Paused`);
-      setTimeout(() => setFailureNotification(null), 3500);
-      return {
-        ...prev,
-        config: {
-          ...prev.config,
-          randomFailuresEnabled: nextVal,
-        },
-      };
-    });
+    const prev = stateRef.current;
+    const nextVal = !prev.config.randomFailuresEnabled;
+    setFailureNotification(nextVal ? `⚡ Stochastic Failure Simulation Enabled (MTBF: ${prev.config.mtbfHours}h)` : `🛑 Stochastic Machine Failures Paused`);
+    setTimeout(() => setFailureNotification(null), 3500);
+    const next: PlantSimulationState = {
+      ...prev,
+      config: {
+        ...prev.config,
+        randomFailuresEnabled: nextVal,
+      },
+    };
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleAutoBalance = () => {
-    // Balances cycle times by nudging bottleneck station speeds
-    setSimulationState(prev => {
-      const updated = { ...prev };
-      for (const st of Object.values(updated.stations)) {
-        if (st.type.includes('cnc')) {
-          st.nominalProcessingTime = 5.2; // Optimized cycle time
-        }
+    const prev = stateRef.current;
+    const stations: PlantSimulationState['stations'] = { ...prev.stations };
+    for (const id of Object.keys(stations)) {
+      const st = stations[id];
+      if (st.type.includes('cnc')) {
+        stations[id] = { ...st, nominalProcessingTime: 5.2 };
       }
-      return updated;
-    });
+    }
+    const next: PlantSimulationState = { ...prev, stations };
+    setSimulationState(next);
+    flushStateToStorage(next, true);
+    setSweepToast('⚡ CNC station cycle times balanced & saved.');
+    setTimeout(() => setSweepToast(null), 3000);
   };
 
   const handleInjectExternalTelemetry = (payload: any) => {
@@ -1086,17 +1288,11 @@ export default function App() {
   ).length;
 
   const handleSaveConfig = (partial: any) => {
-    setSimulationState(prev => {
-      const next = updatePlantOperationalConfig(prev, partial);
-      if (canPersistToProductionStore(authSession.environment, next?.targetEnvironment)) {
-        try {
-          localStorage.setItem('aerotwin_plant_config', JSON.stringify(next.config));
-        } catch {
-          // ignore storage errors
-        }
-      }
-      return next;
-    });
+    const next = updatePlantOperationalConfig(stateRef.current, partial);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
+    setSweepToast('✅ Operational parameters saved and synced to server.');
+    setTimeout(() => setSweepToast(null), 3500);
   };
 
   const clockData = formatSimulatedClock(
@@ -1120,26 +1316,38 @@ export default function App() {
   const selectedStation = selectedStationId ? simulationState.stations[selectedStationId] : null;
 
   const handleSkipHours = (hours: number) => {
-    setSimulationState(prev => skipSimulationHours(prev, hours));
+    const next = skipSimulationHours(stateRef.current, hours);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   const handleJumpToLunch = () => {
-    const lunchHour = simulationState.config.lunchBreakStartHour ?? 13.0;
-    if (currentHour < lunchHour) {
-      setSimulationState(prev => skipSimulationHours(prev, lunchHour - currentHour));
+    const prev = stateRef.current;
+    const hr = (prev.config.simulatedSecondsOfDay / 3600) % 24;
+    const lunchHour = prev.config.lunchBreakStartHour ?? 13.0;
+    if (hr < lunchHour) {
+      const next = skipSimulationHours(prev, lunchHour - hr);
+      setSimulationState(next);
+      flushStateToStorage(next, true);
     }
   };
 
   const handleJumpToEndOfShift = () => {
-    const shiftEnd = simulationState.config.shiftStartHour + simulationState.config.shiftDurationHours;
-    if (currentHour < shiftEnd) {
-      setSimulationState(prev => skipSimulationHours(prev, shiftEnd - currentHour));
+    const prev = stateRef.current;
+    const hr = (prev.config.simulatedSecondsOfDay / 3600) % 24;
+    const shiftEnd = prev.config.shiftStartHour + prev.config.shiftDurationHours;
+    if (hr < shiftEnd) {
+      const next = skipSimulationHours(prev, shiftEnd - hr);
+      setSimulationState(next);
+      flushStateToStorage(next, true);
     }
   };
 
   const handleDateChange = (newDate: string) => {
     if (newDate) {
-      setSimulationState(prev => updateSimulationDate(prev, newDate));
+      const next = updateSimulationDate(stateRef.current, newDate);
+      setSimulationState(next);
+      flushStateToStorage(next, true);
     }
   };
 
@@ -1148,7 +1356,9 @@ export default function App() {
   };
 
   const handleApplyCustomLayout = (blocks: CustomBlock[], connections: CustomConnection[]) => {
-    setSimulationState(prev => applyCustomLayoutToPlantTwin(prev, blocks, connections));
+    const next = applyCustomLayoutToPlantTwin(stateRef.current, blocks, connections);
+    setSimulationState(next);
+    flushStateToStorage(next, true);
   };
 
   // If operator is not authenticated, render the industry-standard Operator Login Portal
@@ -1188,14 +1398,28 @@ export default function App() {
               {/* Firebase Cloud Real-Time Persistence Badge */}
               <div
                 className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                  firebaseConnected
+                  firebaseQuotaInfo.quotaExceeded
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : firebaseConnected
                     ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
                     : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
                 }`}
-                title="Google Cloud Storage & Firestore Linked (Project: onyx-sprite-rwpgt)"
+                title={
+                  firebaseQuotaInfo.quotaExceeded
+                    ? `Cloud Firestore daily Spark quota reached on ${firebaseQuotaInfo.projectId} (resets next day). Local DB & SSE active.`
+                    : `Google Cloud Storage & Firestore Linked (Project: ${firebaseQuotaInfo.projectId})`
+                }
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${firebaseConnected ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
-                <span>FIREBASE CLOUD</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    firebaseQuotaInfo.quotaExceeded
+                      ? 'bg-amber-400'
+                      : firebaseConnected
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-rose-500'
+                  }`}
+                />
+                <span>{firebaseQuotaInfo.quotaExceeded ? 'CLOUD QUOTA PAUSED (LOCAL ACTIVE)' : 'FIREBASE CLOUD'}</span>
               </div>
               {/* Environment Indicator Pill */}
               <div
@@ -1376,6 +1600,42 @@ export default function App() {
         </div>
       </header>
 
+      {/* Firestore Spark Daily Quota Notice Banner */}
+      {firebaseQuotaInfo.quotaExceeded && !quotaBannerDismissed && (
+        <div className="bg-amber-950/90 border-b border-amber-600/50 px-4 py-2 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Cloud Firestore Free-Tier Quota Exceeded:</strong> Daily write limit reached for project{' '}
+              <span className="font-mono text-amber-300">{firebaseQuotaInfo.projectId}</span> (resets next day). Cloud retries are paused automatically; all plant telemetry, admin controls, and SSE sync continue via local persistent storage.{' '}
+              <a
+                href={firebaseQuotaInfo.pricingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-amber-300 hover:text-white ml-1"
+              >
+                Spark Quota Details
+              </a>
+              {' • '}
+              <a
+                href={firebaseQuotaInfo.consoleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-amber-300 hover:text-white"
+              >
+                Open Firestore Database
+              </a>
+            </span>
+          </div>
+          <button
+            onClick={() => setQuotaBannerDismissed(true)}
+            className="text-amber-300 hover:text-white px-2 py-0.5 rounded hover:bg-amber-900/60 font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Sweep Toast / Admin Guard Banner */}
       {sweepToast && (
         <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[92%] bg-slate-900 border border-amber-500/80 rounded-xl px-4 py-3 text-amber-200 text-xs shadow-2xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
@@ -1544,7 +1804,7 @@ export default function App() {
                 </span>
                 <input
                   type="date"
-                  value={simulationState.config.simulatedDate}
+                  value={simulationState.config.simulatedDate || '2026-11-13'}
                   onChange={e => handleDateChange(e.target.value)}
                   className="bg-slate-950 border border-slate-700 hover:border-cyan-500 rounded-lg px-2.5 py-1 text-white font-mono text-xs font-bold focus:border-cyan-500 outline-none transition cursor-pointer"
                   title="Change simulation date"
@@ -1911,7 +2171,7 @@ export default function App() {
             currentArrearsUnits={simulationState.config.arrearsUnits}
             currentDayCount={simulationState.config.simulatedDayCount}
             simulatedDate={simulationState.config.simulatedDate}
-            onAdvanceDay={() => setSimulationState(prev => advanceToNextDay(prev))}
+            onAdvanceDay={handleRequestAdvanceDay}
           />
         )}
 
@@ -1925,7 +2185,7 @@ export default function App() {
               currentArrearsUnits={simulationState.config.arrearsUnits}
               currentDayCount={simulationState.config.simulatedDayCount}
               simulatedDate={simulationState.config.simulatedDate}
-              onAdvanceDay={() => setSimulationState(prev => advanceToNextDay(prev))}
+              onAdvanceDay={handleRequestAdvanceDay}
             />
 
             {/* 7-Day Performance Log & Variance Ledger */}
@@ -1942,7 +2202,7 @@ export default function App() {
                 </div>
                 {canControlSimulationTime && (
                   <button
-                    onClick={() => setSimulationState(prev => advanceToNextDay(prev))}
+                    onClick={handleRequestAdvanceDay}
                     className="px-3 py-1.5 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow"
                   >
                     <Calendar className="w-3.5 h-3.5" />

@@ -23,6 +23,7 @@ import {
   syncAllUsersToCloud,
   syncEmployeeToCloud,
   syncAllEmployeesToCloud,
+  deleteEmployeeFromCloud,
   syncOrgToCloud,
   syncAllOrgsToCloud,
   syncAuditLogToCloud,
@@ -31,8 +32,11 @@ import {
   syncSimulationStateToCloud,
   syncDailyShiftReportToCloud,
   sanitizeForFirestore,
+  getServerFirestoreStatus,
+  isServerWriteAllowed,
 } from './firestoreSync.ts';
 import { getShiftTimingDetails } from '../utils/shiftTime.ts';
+import { computeAdvanceDayArrears, pickAuthoritativeControlBase } from '../utils/arrearsRollover.ts';
 
 type ShiftReportListener = (orgId: string, report: any) => void;
 const shiftReportListeners = new Set<ShiftReportListener>();
@@ -62,7 +66,38 @@ const CHANGE_REQUESTS_FILE = path.join(DATA_DIR, 'change_requests.json');
 const AUDIT_LOGS_FILE = path.join(DATA_DIR, 'audit_logs.json');
 const PASSWORD_RESETS_FILE = path.join(DATA_DIR, 'password_resets.json');
 const EMPLOYEES_FILE = path.join(DATA_DIR, 'employees.json');
+const DELETED_EMP_BADGES_FILE = path.join(DATA_DIR, 'deleted_employee_badges.json');
 const CREDENTIALS_FILE = path.join(DATA_DIR, 'credentials.json');
+
+async function getDeletedEmployeeBadges(): Promise<string[]> {
+  try {
+    const raw = await fs.readFile(DELETED_EMP_BADGES_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((b: string) => b.toUpperCase()) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function addDeletedEmployeeBadge(badge: string): Promise<void> {
+  if (!badge) return;
+  const list = await getDeletedEmployeeBadges();
+  const upper = badge.toUpperCase();
+  if (!list.includes(upper)) {
+    list.push(upper);
+    await fs.writeFile(DELETED_EMP_BADGES_FILE, JSON.stringify(list, null, 2), 'utf-8');
+  }
+}
+
+async function removeDeletedEmployeeBadge(badge: string): Promise<void> {
+  if (!badge) return;
+  const list = await getDeletedEmployeeBadges();
+  const upper = badge.toUpperCase();
+  const filtered = list.filter((b) => b !== upper);
+  if (filtered.length !== list.length) {
+    await fs.writeFile(DELETED_EMP_BADGES_FILE, JSON.stringify(filtered, null, 2), 'utf-8');
+  }
+}
 
 function hashPassword(password: string): string {
   return crypto.createHash('sha256').update(password.trim()).digest('hex');
@@ -308,7 +343,10 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
   lastHydrationTime = now;
 
   try {
-    const cloudUsers = await fetchCloudUsers();
+    const cloudUsers = await Promise.race<UserAccount[] | null>([
+      fetchCloudUsers(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
     if (!cloudUsers || cloudUsers.length === 0) {
       return;
     }
@@ -388,9 +426,11 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
       localEmployees = [...DEFAULT_EMPLOYEES];
     }
 
-    let empChanged = false;
+    const deletedBadges = await getDeletedEmployeeBadges();
+    const addedEmployees: Employee[] = [];
     for (const user of localUsers) {
       if (user.status !== 'APPROVED') continue;
+      if (user.badgeId && deletedBadges.includes(user.badgeId.toUpperCase())) continue;
       const existingEmp = localEmployees.find(
         (e) =>
           e.employeeId.toUpperCase() === user.badgeId.toUpperCase() ||
@@ -437,13 +477,20 @@ export async function hydrateFromCloudFirestore(force: boolean = false): Promise
           hireDate: user.createdAt ? user.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
         };
         localEmployees.push(newEmp);
-        empChanged = true;
+        addedEmployees.push(newEmp);
       }
     }
 
-    if (empChanged) {
+    if (addedEmployees.length > 0) {
       await fs.writeFile(EMPLOYEES_FILE, JSON.stringify(localEmployees, null, 2), 'utf-8');
-      await syncAllEmployeesToCloud(localEmployees);
+      (async () => {
+        for (const emp of addedEmployees) {
+          if (!isServerWriteAllowed()) break;
+          await syncEmployeeToCloud(emp);
+        }
+      })().catch((err) => {
+        console.warn('[DB] Deferred employees cloud sync warning:', err?.message || err);
+      });
     }
   } catch (err: any) {
     console.warn('[DB] Cloud hydration warning:', err.message);
@@ -558,6 +605,7 @@ export async function logAdminAction(input: {
   targetName?: string;
   targetBadge?: string;
   details: string;
+  skipReportRefresh?: boolean;
 }): Promise<AdminAuditLog> {
   const logs = await getAdminAuditLogs();
   const newLog: AdminAuditLog = {
@@ -583,19 +631,21 @@ export async function logAdminAction(input: {
   });
 
   // Whenever an admin governance / audit action occurs, refresh & broadcast the Daily Shift Report
-  try {
-    const currentReport = await getDailyShiftReport(DEFAULT_ORG_ID);
-    const refreshedReport = {
-      ...currentReport,
-      lastAuditAction: newLog.action,
-      lastAuditDetails: newLog.details,
-      lastAuditBy: newLog.adminEmail,
-      lastAuditTimestamp: newLog.timestampIso,
-      lastUpdatedAt: new Date().toISOString(),
-    };
-    await saveDailyShiftReport(DEFAULT_ORG_ID, refreshedReport);
-  } catch {
-    // non-fatal report audit sync
+  if (!input.skipReportRefresh) {
+    try {
+      const currentReport = await getDailyShiftReport(DEFAULT_ORG_ID);
+      const refreshedReport = {
+        ...currentReport,
+        lastAuditAction: newLog.action,
+        lastAuditDetails: newLog.details,
+        lastAuditBy: newLog.adminEmail,
+        lastAuditTimestamp: newLog.timestampIso,
+        lastUpdatedAt: new Date().toISOString(),
+      };
+      await saveDailyShiftReport(DEFAULT_ORG_ID, refreshedReport);
+    } catch {
+      // non-fatal report audit sync
+    }
   }
 
   return newLog;
@@ -608,12 +658,22 @@ export async function getUsers(): Promise<UserAccount[]> {
   return JSON.parse(raw);
 }
 
-export async function saveUsers(users: UserAccount[]): Promise<void> {
+export async function saveUsers(users: UserAccount[], changedUsers?: UserAccount[]): Promise<void> {
   await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
-  // Synchronize users with Cloud Firestore
-  syncAllUsersToCloud(users).catch((err) => {
-    console.warn('Firestore users sync warning:', err);
-  });
+  if (changedUsers && changedUsers.length > 0) {
+    (async () => {
+      for (const u of changedUsers) {
+        if (!isServerWriteAllowed()) break;
+        await syncUserToCloud(u);
+      }
+    })().catch((err) => {
+      console.warn('Firestore user sync warning:', err);
+    });
+  } else if (changedUsers === undefined) {
+    syncAllUsersToCloud(users).catch((err) => {
+      console.warn('Firestore users sync warning:', err);
+    });
+  }
 }
 
 export async function getOrgs(): Promise<OrganisationRecord[]> {
@@ -622,12 +682,22 @@ export async function getOrgs(): Promise<OrganisationRecord[]> {
   return JSON.parse(raw);
 }
 
-export async function saveOrgs(orgs: OrganisationRecord[]): Promise<void> {
+export async function saveOrgs(orgs: OrganisationRecord[], changedOrgs?: OrganisationRecord[]): Promise<void> {
   await fs.writeFile(ORGS_FILE, JSON.stringify(orgs, null, 2), 'utf-8');
-  // Synchronize organisations with Cloud Firestore
-  syncAllOrgsToCloud(orgs).catch((err) => {
-    console.warn('Firestore organisations sync warning:', err);
-  });
+  if (changedOrgs && changedOrgs.length > 0) {
+    (async () => {
+      for (const o of changedOrgs) {
+        if (!isServerWriteAllowed()) break;
+        await syncOrgToCloud(o);
+      }
+    })().catch((err) => {
+      console.warn('Firestore org sync warning:', err);
+    });
+  } else if (changedOrgs === undefined) {
+    syncAllOrgsToCloud(orgs).catch((err) => {
+      console.warn('Firestore organisations sync warning:', err);
+    });
+  }
 }
 
 
@@ -676,7 +746,7 @@ export async function registerUser(input: {
       adminEmail: cleanEmail,
     };
     orgs.push(org);
-    await saveOrgs(orgs);
+    await saveOrgs(orgs, [org]);
   }
 
   const role = (input.role as any) || 'PLANT_OPERATOR';
@@ -713,7 +783,7 @@ export async function registerUser(input: {
   };
 
   users.push(newUser);
-  await saveUsers(users);
+  await saveUsers(users, [newUser]);
   const rawOrHashedPass = newUser.password || input.password || '';
   await saveCredential(cleanEmail, rawOrHashedPass);
   if (newUser.badgeId) {
@@ -789,11 +859,12 @@ export async function loginUser(
     passcode.toUpperCase() === user.badgeId.toUpperCase() ||
     passcode.toLowerCase() === user.email.toLowerCase();
 
-  if (isPousaliPass) {
-    user.password = hashPassword('P4458saha');
+  const pousaliHash = hashPassword('P4458saha');
+  if (isPousaliPass && user.password !== pousaliHash) {
+    user.password = pousaliHash;
     saveCredential('rumapolosaha@gmail.com', user.password).catch(() => {});
     saveCredential('ME-CSE-0064', user.password).catch(() => {});
-    saveUsers(users).catch(() => {});
+    saveUsers(users, [user]).catch(() => {});
   }
 
 
@@ -985,7 +1056,7 @@ export async function reviewPasswordReset(
 
     // Commit password change permanently
     users[userIdx].password = req.newPasswordHash;
-    await saveUsers(users);
+    await saveUsers(users, [users[userIdx]]);
 
     requests[reqIdx].status = 'APPROVED';
     requests[reqIdx].reviewedAt = new Date().toISOString();
@@ -1066,12 +1137,23 @@ export async function getEmployees(): Promise<Employee[]> {
   }
 }
 
-export async function saveEmployees(employees: Employee[]): Promise<void> {
+export async function saveEmployees(employees: Employee[], changedEmployees?: Employee[]): Promise<void> {
   await initializeDatabase();
   await fs.writeFile(EMPLOYEES_FILE, JSON.stringify(employees, null, 2), 'utf-8');
-  syncAllEmployeesToCloud(employees).catch((err) => {
-    console.warn('Firestore employees sync warning:', err);
-  });
+  if (changedEmployees && changedEmployees.length > 0) {
+    (async () => {
+      for (const emp of changedEmployees) {
+        if (!isServerWriteAllowed()) break;
+        await syncEmployeeToCloud(emp);
+      }
+    })().catch((err) => {
+      console.warn('Firestore employee sync warning:', err);
+    });
+  } else if (changedEmployees === undefined) {
+    syncAllEmployeesToCloud(employees).catch((err) => {
+      console.warn('Firestore employees sync warning:', err);
+    });
+  }
 }
 
 
@@ -1085,16 +1167,15 @@ export async function updateEmployee(
   const employees = await getEmployees();
   const cleanEmpId = (empId || '').trim();
   const cleanTargetBadge = (updates.employeeId || '').trim().toUpperCase();
-  const cleanTargetName = (updates.name || '').trim().toLowerCase();
 
   let idx = employees.findIndex(
     (e) =>
-      e.id === cleanEmpId ||
-      e.employeeId.toUpperCase() === cleanEmpId.toUpperCase() ||
-      (cleanTargetBadge && e.employeeId.toUpperCase() === cleanTargetBadge) ||
-      (cleanTargetName && e.name.toLowerCase() === cleanTargetName)
+      (cleanEmpId && e.id === cleanEmpId) ||
+      (cleanEmpId && e.employeeId.toUpperCase() === cleanEmpId.toUpperCase()) ||
+      (!cleanEmpId && cleanTargetBadge && e.employeeId.toUpperCase() === cleanTargetBadge)
   );
 
+  const prevBadgeId = idx !== -1 ? employees[idx].employeeId : null;
   let updatedEmp: Employee;
   if (idx === -1) {
     // Admin adding a new employee
@@ -1117,6 +1198,7 @@ export async function updateEmployee(
     updatedEmp = {
       ...existing,
       ...updates,
+      id: existing.id,
       name: updates.name?.trim() || existing.name,
       employeeId: updates.employeeId?.trim() || existing.employeeId,
       role: updates.role || existing.role,
@@ -1130,21 +1212,25 @@ export async function updateEmployee(
     employees[idx] = updatedEmp;
   }
 
-  await saveEmployees(employees);
-  await syncEmployeeToCloud(updatedEmp);
+  await removeDeletedEmployeeBadge(updatedEmp.employeeId);
+  await saveEmployees(employees, [updatedEmp]);
 
-  // Keep corresponding user account in sync
+  // Keep corresponding user account in sync using previous badge before overwrite
   try {
     const users = await getUsers();
     const uIdx = users.findIndex(
       (u) =>
         u.badgeId.toUpperCase() === updatedEmp.employeeId.toUpperCase() ||
-        (idx !== -1 && employees[idx] && u.badgeId.toUpperCase() === employees[idx].employeeId.toUpperCase())
+        (prevBadgeId && u.badgeId.toUpperCase() === prevBadgeId.toUpperCase())
     );
     if (uIdx !== -1) {
-      if (updates.name) users[uIdx].name = updates.name.trim();
-      if (updates.employeeId) users[uIdx].badgeId = updates.employeeId.trim();
-      await saveUsers(users);
+      const nextName = updates.name ? updates.name.trim() : users[uIdx].name;
+      const nextBadge = updates.employeeId ? updates.employeeId.trim() : users[uIdx].badgeId;
+      if (nextName !== users[uIdx].name || nextBadge !== users[uIdx].badgeId) {
+        users[uIdx].name = nextName;
+        users[uIdx].badgeId = nextBadge;
+        await saveUsers(users, [users[uIdx]]);
+      }
     }
   } catch (err: any) {
     console.warn('[DB] Failed syncing user from employee update:', err.message);
@@ -1164,6 +1250,44 @@ export async function updateEmployee(
     success: true,
     message: `Employee ${updatedEmp.name} (${updatedEmp.employeeId}) successfully saved.`,
     employee: updatedEmp,
+  };
+}
+
+export async function deleteEmployee(
+  empId: string,
+  adminEmail: string,
+  adminBadge?: string
+): Promise<{ success: boolean; message: string }> {
+  await initializeDatabase();
+  const employees = await getEmployees();
+  const cleanId = (empId || '').trim();
+  const target = employees.find(
+    (e) => e.id === cleanId || e.employeeId.toUpperCase() === cleanId.toUpperCase()
+  );
+  if (!target) {
+    return { success: false, message: 'Employee record not found.' };
+  }
+
+  const remaining = employees.filter((e) => e.id !== target.id);
+  await addDeletedEmployeeBadge(target.employeeId);
+  await fs.writeFile(EMPLOYEES_FILE, JSON.stringify(remaining, null, 2), 'utf-8');
+  deleteEmployeeFromCloud(target.id).catch((err) => {
+    console.warn('[DB] Deferred employee cloud delete warning:', err?.message || err);
+  });
+
+  await logAdminAction({
+    action: 'EMPLOYEE_UPDATED',
+    adminEmail,
+    adminBadge: adminBadge || 'ADMIN',
+    targetId: target.id,
+    targetName: target.name,
+    targetBadge: target.employeeId,
+    details: `Employee ${target.name} (${target.employeeId}) removed from active workforce roster by administrator ${adminEmail}.`,
+  });
+
+  return {
+    success: true,
+    message: `Employee ${target.name} (${target.employeeId}) removed from workforce roster.`,
   };
 }
 
@@ -1216,7 +1340,7 @@ export async function updateApplicant(
   }
 
   users[idx] = user;
-  await saveUsers(users);
+  await saveUsers(users, [user]);
 
   await logAdminAction({
     action: 'USER_APPROVED',
@@ -1265,7 +1389,7 @@ export async function verifyUserAction(
       orgs[orgIdx].status = 'VERIFIED';
       orgs[orgIdx].verifiedBy = adminEmail;
       orgs[orgIdx].verifiedAt = new Date().toISOString();
-      await saveOrgs(orgs);
+      await saveOrgs(orgs, [orgs[orgIdx]]);
     }
 
     // Ensure tenant directory exists
@@ -1305,7 +1429,7 @@ export async function verifyUserAction(
         hireDate: new Date().toISOString().split('T')[0],
       };
       employees.push(createdEmployee);
-      await saveEmployees(employees);
+      await saveEmployees(employees, [createdEmployee]);
     } else {
       createdEmployee = existingEmp;
     }
@@ -1315,7 +1439,7 @@ export async function verifyUserAction(
   }
 
   users[userIdx] = user;
-  await saveUsers(users);
+  await saveUsers(users, [user]);
 
   // Log administrative audit event
   try {
@@ -1372,7 +1496,11 @@ export async function getTenantSimulationState(orgId: string): Promise<any | nul
   }
 }
 
-export async function saveTenantSimulationState(orgId: string, state: any): Promise<boolean> {
+export async function saveTenantSimulationState(
+  orgId: string,
+  state: any,
+  options?: { forceCloudSync?: boolean; skipReportCloudSync?: boolean }
+): Promise<boolean> {
   if (!state) return false;
   // CRITICAL ISOLATION GUARD: Simulation & Historical sandbox modes must NEVER overwrite Production Live Asset state
   if (state.targetEnvironment && state.targetEnvironment !== 'PRODUCTION') {
@@ -1461,19 +1589,29 @@ export async function saveTenantSimulationState(orgId: string, state: any): Prom
     // non-fatal CSV log failure
   }
 
-  // Asynchronously synchronize with Firestore Cloud Database
-  syncSimulationStateToCloud(orgId, {
+  // Asynchronously synchronize with Firestore Cloud Database (throttled to max 1 write / 30s unless forceCloudSync)
+  syncSimulationStateToCloud(
     orgId,
-    targetEnvironment: targetEnv,
-    isRunning: Boolean(state.isRunning),
-    simulatedSeconds: simSeconds,
-    activeOperatorName: operatorName,
-    lastSavedTimestamp: now,
-    lastSavedClock: nowIso,
-    completedCount: fg,
-    rejectedCount: scrap,
-    wipCount: wip,
-  }).catch(() => {});
+    {
+      orgId,
+      targetEnvironment: targetEnv,
+      isRunning: Boolean(state.isRunning),
+      simulatedSeconds: simSeconds,
+      activeOperatorName: operatorName,
+      lastSavedTimestamp: now,
+      lastSavedClock: nowIso,
+      completedCount: fg,
+      rejectedCount: scrap,
+      wipCount: wip,
+      config: {
+        simulatedDayCount: state.config?.simulatedDayCount,
+        dailyTargetUnits: state.config?.dailyTargetUnits,
+        arrearsUnits: state.config?.arrearsUnits,
+        isShiftOpen: state.config?.isShiftOpen,
+      },
+    },
+    { force: options?.forceCloudSync }
+  ).catch(() => {});
 
   // Keep daily shift report in sync with Production Live Physical Asset progression
   try {
@@ -1497,7 +1635,9 @@ export async function saveTenantSimulationState(orgId: string, state: any): Prom
     }
     await fs.writeFile(SHIFT_REPORT_FILE(orgId), JSON.stringify(mergedReport, null, 2), 'utf-8');
     emitShiftReportUpdate(orgId, mergedReport);
-    syncDailyShiftReportToCloud(orgId, mergedReport).catch(() => {});
+    if (!options?.skipReportCloudSync) {
+      syncDailyShiftReportToCloud(orgId, mergedReport, { force: options?.forceCloudSync }).catch(() => {});
+    }
   } catch {
     // non-fatal daily shift report derivation
   }
@@ -1623,14 +1763,27 @@ export async function getChangeRequests(): Promise<ParameterChangeRequest[]> {
   }
 }
 
-export async function saveChangeRequests(reqs: ParameterChangeRequest[]): Promise<void> {
+export async function saveChangeRequests(
+  reqs: ParameterChangeRequest[],
+  changedReq?: ParameterChangeRequest
+): Promise<void> {
   await initializeDatabase();
   await fs.writeFile(CHANGE_REQUESTS_FILE, JSON.stringify(reqs, null, 2), 'utf-8');
 
-  // Synchronize parameter change requests with Cloud Firestore
-  Promise.all(reqs.map((req) => syncChangeRequestToCloud(req))).catch((err) => {
-    console.warn('Firestore parameter_change_requests sync warning:', err);
-  });
+  if (changedReq) {
+    syncChangeRequestToCloud(changedReq).catch((err) => {
+      console.warn('Firestore parameter_change_requests sync warning:', err);
+    });
+  } else {
+    (async () => {
+      for (const req of reqs) {
+        if (!isServerWriteAllowed()) break;
+        await syncChangeRequestToCloud(req);
+      }
+    })().catch((err) => {
+      console.warn('Firestore parameter_change_requests sync warning:', err);
+    });
+  }
 }
 
 export async function createChangeRequest(input: Omit<ParameterChangeRequest, 'id' | 'timestamp' | 'timestampStr' | 'status'>): Promise<ParameterChangeRequest> {
@@ -1644,7 +1797,7 @@ export async function createChangeRequest(input: Omit<ParameterChangeRequest, 'i
     status: 'PENDING_ADMIN_APPROVAL',
   };
   all.unshift(newReq);
-  await saveChangeRequests(all);
+  await saveChangeRequests(all, newReq);
   return newReq;
 }
 
@@ -1667,7 +1820,7 @@ export async function reviewChangeRequest(
     req.rejectionNote = rejectionNote;
   }
   all[idx] = req;
-  await saveChangeRequests(all);
+  await saveChangeRequests(all, req);
 
   // Log administrative audit event
   try {
@@ -1705,147 +1858,301 @@ export async function controlTenantSimulation(
   action: 'START' | 'PAUSE' | 'RESET' | 'ADVANCE_DAY',
   adminEmail: string,
   adminBadge: string,
-  _options?: any
+  options?: any
 ): Promise<{ success: boolean; message: string; state: any }> {
   await initializeDatabase();
   const tenantDir = path.join(TENANTS_DIR, orgId);
   await fs.mkdir(tenantDir, { recursive: true });
   const tenantFile = path.join(tenantDir, 'state.json');
 
-  let state: any = null;
+  let diskState: any = null;
   try {
     const raw = await fs.readFile(tenantFile, 'utf-8');
     const parsed = JSON.parse(raw);
-    state = parsed.state || parsed;
+    diskState = parsed.state || parsed;
   } catch {
-    state = null;
+    diskState = null;
   }
 
+  const clientState = options?.currentState;
+  let state: any = pickAuthoritativeControlBase(diskState, clientState);
   const now = Date.now();
 
   if (action === 'START') {
     if (!state) {
-      state = { isRunning: true, simulatedSeconds: 8 * 3600, dayCount: 1 };
+      state = { isRunning: true, simulatedSeconds: 8 * 3600, timeSeconds: 0, dayCount: 1 };
+    } else {
+      state = { ...state };
     }
     state.isRunning = true;
     state.targetEnvironment = 'PRODUCTION';
     state._serverSavedTimestamp = now;
+    state._savedWallTime = now;
     state.lastSavedTimestamp = now;
-    state.activeOperatorName = adminEmail;
+    state.activeOperatorName = options?.operatorName || state.activeOperatorName || adminEmail;
 
-    await saveTenantSimulationState(orgId, state);
+    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
     await logAdminAction({
       action: 'SIMULATION_START',
       adminEmail,
       adminBadge,
       details: `Live Production Digital Twin STARTED by ${adminEmail} (${adminBadge}). Plant simulation clock active for all connected operators.`,
+      skipReportRefresh: true,
     });
     return { success: true, message: 'Production Digital Twin simulation started.', state };
   }
 
   if (action === 'PAUSE') {
-    if (state) {
-      state.isRunning = false;
-      state.targetEnvironment = 'PRODUCTION';
-      state._serverSavedTimestamp = now;
-      state.lastSavedTimestamp = now;
+    if (!state) {
+      state = { isRunning: false, simulatedSeconds: 8 * 3600, timeSeconds: 0, dayCount: 1 };
+    } else {
+      state = { ...state };
     }
-    await saveTenantSimulationState(orgId, state);
+    state.isRunning = false;
+    state.targetEnvironment = 'PRODUCTION';
+    state._serverSavedTimestamp = now;
+    state._savedWallTime = now;
+    state.lastSavedTimestamp = now;
+    state.activeOperatorName = options?.operatorName || state.activeOperatorName || adminEmail;
+
+    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
     await logAdminAction({
       action: 'SIMULATION_PAUSE',
       adminEmail,
       adminBadge,
       details: `Live Production Digital Twin PAUSED by ${adminEmail} (${adminBadge}). Plant simulation clock held.`,
+      skipReportRefresh: true,
     });
     return { success: true, message: 'Production Digital Twin simulation paused.', state };
   }
 
   if (action === 'RESET') {
     const todayStr = new Date().toISOString().split('T')[0];
+    const prevCfg = state?.config || clientState?.config || {};
+    const shiftStartHour = Number.isFinite(prevCfg.shiftStartHour) ? prevCfg.shiftStartHour : 8;
+    const shiftDurationHours =
+      Number.isFinite(prevCfg.shiftDurationHours) && prevCfg.shiftDurationHours > 0
+        ? prevCfg.shiftDurationHours
+        : 8;
+    const dailyRmPerTruck = Number.isFinite(prevCfg.dailyRmPerTruck) ? prevCfg.dailyRmPerTruck : 120;
+    const dailyTargetUnits =
+      Number.isFinite(prevCfg.dailyTargetUnits) && !(prevCfg.dailyTargetUnits === 360 && dailyRmPerTruck === 120)
+        ? prevCfg.dailyTargetUnits
+        : dailyRmPerTruck;
     const initialConfig = {
+      ...prevCfg,
       simulatedDate: todayStr,
       simulatedDayCount: 1,
-      simulatedSecondsOfDay: 8 * 3600,
+      simulatedSecondsOfDay: shiftStartHour * 3600,
       arrearsUnits: 0,
-      dailyTargetUnits: 360,
-      shiftStartHour: 8,
-      dailyRmPerTruck: 120,
+      completedToday: 0,
+      completedCumulative: 0,
+      energyConsumedTodayKwh: 0,
+      workerFatiguePercentage: 5,
+      isShiftOpen: true,
+      shiftClosedForDayCount: undefined,
+      dailyTargetUnits,
+      shiftStartHour,
+      shiftDurationHours,
+      lunchBreakEnabled: prevCfg.lunchBreakEnabled ?? true,
+      lunchBreakStartHour: prevCfg.lunchBreakStartHour ?? 13.0,
+      lunchBreakDurationMinutes: prevCfg.lunchBreakDurationMinutes ?? 60,
+      dailyRmPerTruck,
       trucks: {
-        rm1: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
-        rm2: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
-        rm3: { enabled: true, unitsDelivered: 120, unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
+        rm1: {
+          arrivalTimeStr: '08:00 AM',
+          arrivalHour: 8.0,
+          ...(prevCfg.trucks?.rm1 || {}),
+          enabled: prevCfg.trucks?.rm1?.enabled ?? true,
+          unitsDelivered: prevCfg.trucks?.rm1?.unitsDelivered ?? dailyRmPerTruck,
+          unitsLeftToUnload: prevCfg.trucks?.rm1?.unitsDelivered ?? dailyRmPerTruck,
+          hasArrived: false,
+          isUnloading: false,
+        },
+        rm2: {
+          arrivalTimeStr: '08:15 AM',
+          arrivalHour: 8.25,
+          ...(prevCfg.trucks?.rm2 || {}),
+          enabled: prevCfg.trucks?.rm2?.enabled ?? true,
+          unitsDelivered: prevCfg.trucks?.rm2?.unitsDelivered ?? dailyRmPerTruck,
+          unitsLeftToUnload: prevCfg.trucks?.rm2?.unitsDelivered ?? dailyRmPerTruck,
+          hasArrived: false,
+          isUnloading: false,
+        },
+        rm3: {
+          arrivalTimeStr: '08:30 AM',
+          arrivalHour: 8.5,
+          ...(prevCfg.trucks?.rm3 || {}),
+          enabled: prevCfg.trucks?.rm3?.enabled ?? true,
+          unitsDelivered: prevCfg.trucks?.rm3?.unitsDelivered ?? dailyRmPerTruck,
+          unitsLeftToUnload: prevCfg.trucks?.rm3?.unitsDelivered ?? dailyRmPerTruck,
+          hasArrived: false,
+          isUnloading: false,
+        },
       },
     };
     state = {
       isRunning: false,
       targetEnvironment: 'PRODUCTION',
-      simulatedSeconds: 8 * 3600,
+      simulatedSeconds: shiftStartHour * 3600,
       timeSeconds: 0,
       dayCount: 1,
       completedCount: 0,
       rejectedCount: 0,
       wipCount: 0,
+      oee: {
+        availability: 0,
+        performance: 0,
+        quality: 0,
+        overallOEE: 0,
+      },
+      energyTelemetry: {
+        accumulatedEnergyKwh: 0,
+        accumulatedCostInr: 0,
+      },
       config: initialConfig,
       _serverSavedTimestamp: now,
+      _savedWallTime: now,
       lastSavedTimestamp: now,
     };
-    await saveTenantSimulationState(orgId, state);
+    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
     await logAdminAction({
       action: 'SIMULATION_RESET',
       adminEmail,
       adminBadge,
       details: `Production Digital Twin reset to genesis baseline (Day 1, 08:00 AM) by administrator ${adminEmail} (${adminBadge}).`,
+      skipReportRefresh: true,
     });
     return { success: true, message: 'Production Digital Twin reset to genesis baseline.', state };
   }
 
   if (action === 'ADVANCE_DAY') {
     if (!state) {
-      state = { isRunning: false, simulatedSeconds: 8 * 3600, dayCount: 1 };
+      state = { isRunning: false, simulatedSeconds: 8 * 3600, timeSeconds: 0, dayCount: 1, config: {} };
+    } else {
+      state = { ...state };
     }
-    const currentDay = state.config?.simulatedDayCount || state.dayCount || 1;
+    const prevCfg = state.config || {};
+    const currentDay = prevCfg.simulatedDayCount || state.dayCount || 1;
     const nextDay = currentDay + 1;
 
-    const currDateStr = state.config?.simulatedDate || new Date().toISOString().split('T')[0];
+    const currDateStr = prevCfg.simulatedDate || new Date().toISOString().split('T')[0];
     const d = new Date(currDateStr);
     d.setDate(d.getDate() + 1);
     const nextDateStr = d.toISOString().split('T')[0];
 
-    const targetUnits = state.config?.dailyTargetUnits || 360;
-    const completed = state.completedCount || state.finishedGoods || 0;
-    const uncompleted = Math.max(0, targetUnits - completed);
-    const prevArrears = state.config?.arrearsUnits || 0;
-    const newArrears = prevArrears + uncompleted;
+    const completed = state.completedCount ?? state.finishedGoods ?? 0;
+    const { newArrears } = computeAdvanceDayArrears({
+      dailyTargetUnits: prevCfg.dailyTargetUnits,
+      completedCount: completed,
+      arrearsUnits: prevCfg.arrearsUnits ?? 0,
+      simulatedDayCount: currentDay,
+      shiftClosedForDayCount: prevCfg.shiftClosedForDayCount,
+      trucks: prevCfg.trucks,
+    });
+
+    const shiftStartHour = Number.isFinite(prevCfg.shiftStartHour) ? prevCfg.shiftStartHour : 8;
+    const shiftDurationHours =
+      Number.isFinite(prevCfg.shiftDurationHours) && prevCfg.shiftDurationHours > 0
+        ? prevCfg.shiftDurationHours
+        : 8;
+    const dailyRmPerTruck = Number.isFinite(prevCfg.dailyRmPerTruck) ? prevCfg.dailyRmPerTruck : 120;
+    const dailyTargetUnits = Number.isFinite(prevCfg.dailyTargetUnits) ? prevCfg.dailyTargetUnits : dailyRmPerTruck;
+
+    const randomArrival = () => {
+      const hour = 8.0 + Math.random() * 2.0;
+      const h = Math.floor(hour);
+      const m = Math.floor((hour - h) * 60);
+      return {
+        hour: Number(hour.toFixed(2)),
+        timeStr: `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')} AM`,
+      };
+    };
+
+    const nextTruck = (prevTruck: any, defaultUnits: number) => {
+      const arr = randomArrival();
+      const delivered = prevTruck?.unitsDelivered ?? defaultUnits;
+      const enabled = prevTruck?.enabled !== false && delivered > 0;
+      return {
+        ...(prevTruck || {}),
+        enabled: prevTruck?.enabled ?? true,
+        arrivalHour: arr.hour,
+        arrivalTimeStr: arr.timeStr,
+        unitsDelivered: delivered,
+        unitsLeftToUnload: enabled ? delivered : 0,
+        hasArrived: false,
+        isUnloading: false,
+      };
+    };
 
     state.config = {
-      ...(state.config || {}),
+      ...prevCfg,
       simulatedDayCount: nextDay,
       simulatedDate: nextDateStr,
-      simulatedSecondsOfDay: 8 * 3600,
+      simulatedSecondsOfDay: shiftStartHour * 3600,
+      shiftStartHour,
+      shiftDurationHours,
+      dailyTargetUnits,
+      dailyRmPerTruck,
       arrearsUnits: newArrears,
       completedToday: 0,
       isShiftOpen: true,
+      shiftClosedForDayCount: undefined,
       energyConsumedTodayKwh: 0,
+      workerFatiguePercentage: 5,
       trucks: {
-        rm1: { ...(state.config?.trucks?.rm1 || {}), unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
-        rm2: { ...(state.config?.trucks?.rm2 || {}), unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
-        rm3: { ...(state.config?.trucks?.rm3 || {}), unitsLeftToUnload: 120, hasArrived: false, isUnloading: false, arrivalTimestamp: '8:00' },
+        rm1: nextTruck(prevCfg.trucks?.rm1, dailyRmPerTruck),
+        rm2: nextTruck(prevCfg.trucks?.rm2, dailyRmPerTruck),
+        rm3: nextTruck(prevCfg.trucks?.rm3, dailyRmPerTruck),
       },
     };
+
+    if (Array.isArray(state.performanceHistory) && state.performanceHistory.length > 0) {
+      const history = [...state.performanceHistory];
+      const lastIdx = history.length - 1;
+      history[lastIdx] = {
+        ...history[lastIdx],
+        finishedGoods: completed,
+        arrearsBacklog: newArrears,
+        cumulativeBacklog: newArrears,
+        scrapCount: state.rejectedCount ?? 0,
+        oee: state.oee?.overallOEE ?? history[lastIdx].oee ?? 0,
+        isCurrentDay: false,
+        dayLabel: `Day ${currentDay}`,
+      };
+      history.push({
+        day: nextDay,
+        dateStr: nextDateStr,
+        dayLabel: `Day ${nextDay} (Today)`,
+        finishedGoods: 0,
+        targetUnits: dailyTargetUnits,
+        arrearsBacklog: newArrears,
+        cumulativeBacklog: newArrears,
+        scrapCount: 0,
+        fpy: 100.0,
+        oee: 0.0,
+        isCurrentDay: true,
+      });
+      state.performanceHistory = history;
+    }
+
     state.dayCount = nextDay;
-    state.simulatedSeconds = 8 * 3600;
+    state.simulatedSeconds = shiftStartHour * 3600;
     state.timeSeconds = 0;
     state.completedCount = 0;
     state.rejectedCount = 0;
+    state.targetEnvironment = 'PRODUCTION';
     state.lastSavedTimestamp = now;
     state._serverSavedTimestamp = now;
+    state._savedWallTime = now;
 
-    await saveTenantSimulationState(orgId, state);
+    await saveTenantSimulationState(orgId, state, { forceCloudSync: true, skipReportCloudSync: true });
     await logAdminAction({
       action: 'ADVANCE_DAY',
       adminEmail,
       adminBadge,
-      details: `Shift advanced to Day ${nextDay} (${nextDateStr}) by administrator ${adminEmail} (${adminBadge}). Arrears carried over: ${newArrears} units. Shift clock set to 08:00 AM.`,
+      details: `Shift advanced to Day ${nextDay} (${nextDateStr}) by administrator ${adminEmail} (${adminBadge}). Arrears carried over: ${newArrears} units.`,
+      skipReportRefresh: true,
     });
     return {
       success: true,
@@ -1869,16 +2176,17 @@ export function buildLiveShiftReportFromState(orgId: string, s: any): any {
   const day = s?.config?.simulatedDayCount || s?.dayCount || 1;
   const dateStr = s?.config?.simulatedDate || new Date().toISOString().split('T')[0];
   const finished = s?.completedCount ?? s?.finishedGoods ?? 0;
-  const target = s?.config?.dailyTargetUnits ?? 360;
+  const target = s?.config?.dailyTargetUnits ?? 120;
   const scrap = s?.rejectedCount ?? s?.scrapCountToday ?? 0;
   const arrears = s?.config?.arrearsUnits ?? 0;
-  const oee = s?.oee?.overallOEE ?? 88.5;
-  const availability = s?.oee?.availability ?? 92.0;
-  const performance = s?.oee?.performance ?? 96.0;
+  const isFreshIdle = finished === 0 && !s?.isRunning && (s?.timeSeconds ?? 0) === 0;
+  const oee = s?.oee?.overallOEE ?? (isFreshIdle ? 0.0 : 88.5);
+  const availability = s?.oee?.availability ?? (isFreshIdle ? 0.0 : 92.0);
+  const performance = s?.oee?.performance ?? (isFreshIdle ? 0.0 : 96.0);
   const fpy = s?.oee?.quality ?? (finished + scrap > 0 ? (finished / (finished + scrap)) * 100 : 100.0);
-  const energyKwh = s?.energyTelemetry?.accumulatedEnergyKwh ?? s?.energyTelemetry?.accumulatedKWh ?? (finished * 0.42 + 25.0);
+  const energyKwh = s?.energyTelemetry?.accumulatedEnergyKwh ?? s?.energyTelemetry?.accumulatedKWh ?? (isFreshIdle ? 0.0 : finished * 0.42 + 25.0);
   const costInr = s?.energyTelemetry?.accumulatedCostInr ?? energyKwh * 8.5;
-  const specEnergy = finished > 0 ? energyKwh / finished : 0.79;
+  const specEnergy = finished > 0 ? energyKwh / finished : (isFreshIdle ? 0.0 : 0.79);
 
   const latheSt = s?.stations?.['cnc_lathe'];
   const millSt = s?.stations?.['cnc_milling'];
@@ -2037,7 +2345,11 @@ export async function getDailyShiftReport(orgId: string = DEFAULT_ORG_ID): Promi
   return buildLiveShiftReportFromState(orgId, {});
 }
 
-export async function saveDailyShiftReport(orgId: string, report: any): Promise<boolean> {
+export async function saveDailyShiftReport(
+  orgId: string,
+  report: any,
+  options?: { forceCloudSync?: boolean }
+): Promise<boolean> {
   if (!report) return false;
   if (report.sourceEnvironment && report.sourceEnvironment !== 'PRODUCTION') {
     return false;
@@ -2054,9 +2366,12 @@ export async function saveDailyShiftReport(orgId: string, report: any): Promise<
   });
   await fs.writeFile(file, JSON.stringify(cleaned, null, 2), 'utf-8');
   emitShiftReportUpdate(orgId, cleaned);
-  syncDailyShiftReportToCloud(orgId, cleaned).catch(() => {});
+  syncDailyShiftReportToCloud(orgId, cleaned, { force: Boolean(options?.forceCloudSync) }).catch(() => {});
   return true;
 }
+
+export { getServerFirestoreStatus };
+
 
 
 

@@ -22,6 +22,7 @@ import {
 } from '../types/factory';
 import { CustomBlock, CustomConnection } from '../types/customLayout';
 import { NOMINAL_BASELINES, runPredictivePipeline } from '../ml/predictiveModels';
+import { computeAdvanceDayArrears } from '../utils/arrearsRollover';
 import {
   createDefaultItemLifecycleLedger,
   recordItemLifecycleBirth,
@@ -738,51 +739,71 @@ export function createStationFromMeta(
  * while preserving user-customized shift and logistics parameters across resets.
  */
 export function deepCloneOperationalConfig(
-  base: PlantOperationalConfig = DEFAULT_OPERATIONAL_CONFIG
+  base: Partial<PlantOperationalConfig> = DEFAULT_OPERATIONAL_CONFIG
 ): PlantOperationalConfig {
-  const startHour = base.shiftStartHour ?? 8.0;
-  const dailyRm = base.dailyRmPerTruck ?? 120;
+  const merged = { ...DEFAULT_OPERATIONAL_CONFIG, ...base };
+  const startHour = Number.isFinite(merged.shiftStartHour) ? merged.shiftStartHour : 8.0;
+  const shiftDuration = Number.isFinite(merged.shiftDurationHours) && merged.shiftDurationHours > 0
+    ? merged.shiftDurationHours
+    : DEFAULT_OPERATIONAL_CONFIG.shiftDurationHours;
+  const dailyRm = Number.isFinite(merged.dailyRmPerTruck) ? merged.dailyRmPerTruck : 120;
+  const dailyTarget = Number.isFinite(merged.dailyTargetUnits) ? merged.dailyTargetUnits : 120;
+
+  const baseRm1 = base?.trucks?.rm1 || ({} as any);
+  const baseRm2 = base?.trucks?.rm2 || ({} as any);
+  const baseRm3 = base?.trucks?.rm3 || ({} as any);
 
   return {
-    ...base,
+    ...merged,
+    shiftStartHour: startHour,
+    shiftDurationHours: shiftDuration,
+    dailyRmPerTruck: dailyRm,
+    dailyTargetUnits: dailyTarget,
     simulatedSecondsOfDay: startHour * 3600,
     simulatedDayCount: 1,
-    simulatedDate: base.simulatedDate || getTodayCalendarDateString(),
+    simulatedDate: merged.simulatedDate || getTodayCalendarDateString(),
     completedToday: 0,
     arrearsUnits: 0,
     completedCumulative: 0,
+    energyConsumedTodayKwh: 0,
+    workerFatiguePercentage: 5,
+    shiftClosedForDayCount: undefined,
     isShiftOpen: true,
     trucks: {
       rm1: {
-        ...base.trucks.rm1,
-        unitsDelivered: base.trucks.rm1.unitsDelivered ?? dailyRm,
-        unitsLeftToUnload: base.trucks.rm1.unitsDelivered ?? dailyRm,
+        ...DEFAULT_OPERATIONAL_CONFIG.trucks.rm1,
+        ...baseRm1,
+        unitsDelivered: baseRm1.unitsDelivered ?? dailyRm,
+        unitsLeftToUnload: baseRm1.unitsDelivered ?? dailyRm,
         hasArrived: false,
         isUnloading: false,
-        enabled: base.trucks.rm1.enabled ?? true,
-        unloadingMode: base.trucks.rm1.unloadingMode ?? 'MANUAL_HUMAN',
+        enabled: baseRm1.enabled ?? true,
+        unloadingMode: baseRm1.unloadingMode ?? 'MANUAL_HUMAN',
       },
       rm2: {
-        ...base.trucks.rm2,
-        unitsDelivered: base.trucks.rm2.unitsDelivered ?? dailyRm,
-        unitsLeftToUnload: base.trucks.rm2.unitsDelivered ?? dailyRm,
+        ...DEFAULT_OPERATIONAL_CONFIG.trucks.rm2,
+        ...baseRm2,
+        unitsDelivered: baseRm2.unitsDelivered ?? dailyRm,
+        unitsLeftToUnload: baseRm2.unitsDelivered ?? dailyRm,
         hasArrived: false,
         isUnloading: false,
-        enabled: base.trucks.rm2.enabled ?? true,
-        unloadingMode: base.trucks.rm2.unloadingMode ?? 'FORKLIFT',
+        enabled: baseRm2.enabled ?? true,
+        unloadingMode: baseRm2.unloadingMode ?? 'FORKLIFT',
       },
       rm3: {
-        ...base.trucks.rm3,
-        unitsDelivered: base.trucks.rm3.unitsDelivered ?? dailyRm,
-        unitsLeftToUnload: base.trucks.rm3.unitsDelivered ?? dailyRm,
+        ...DEFAULT_OPERATIONAL_CONFIG.trucks.rm3,
+        ...baseRm3,
+        unitsDelivered: baseRm3.unitsDelivered ?? dailyRm,
+        unitsLeftToUnload: baseRm3.unitsDelivered ?? dailyRm,
         hasArrived: false,
         isUnloading: false,
-        enabled: base.trucks.rm3.enabled ?? true,
-        unloadingMode: base.trucks.rm3.unloadingMode ?? 'OVERHEAD_CRANE',
+        enabled: baseRm3.enabled ?? true,
+        unloadingMode: baseRm3.unloadingMode ?? 'OVERHEAD_CRANE',
       },
     },
     qualityParameters: {
-      ...base.qualityParameters,
+      ...DEFAULT_OPERATIONAL_CONFIG.qualityParameters,
+      ...(base.qualityParameters || {}),
     },
   };
 }
@@ -1199,9 +1220,13 @@ export function tickSimulation(
 
   const clockInfo = formatSimulatedClock(config.simulatedSecondsOfDay, config.simulatedDate, config.simulatedDayCount);
 
-  // Check 8-hour shift status (8:00 AM to 4:00 PM by default)
-  const shiftStartHour = config.shiftStartHour; // default 8
-  const shiftDurationHours = config.shiftDurationHours; // default 8
+  // Check shift status (e.g., 8:00 AM to 4:00 PM by default, configurable)
+  const shiftStartHour = Number.isFinite(config.shiftStartHour) ? config.shiftStartHour : 8;
+  const shiftDurationHours = Number.isFinite(config.shiftDurationHours) && config.shiftDurationHours > 0
+    ? config.shiftDurationHours
+    : 8;
+  config.shiftStartHour = shiftStartHour;
+  config.shiftDurationHours = shiftDurationHours;
   const shiftEndHour = shiftStartHour + shiftDurationHours; // e.g. 16.0
   const currentHourOfDay = (config.simulatedSecondsOfDay / 3600) % 24;
 
@@ -1215,10 +1240,11 @@ export function tickSimulation(
   const isLunchBreak = config.lunchBreakEnabled && isShiftOpen && currentHourOfDay >= lunchStart && currentHourOfDay < lunchEnd;
 
   // Track worker fatigue during shift
+  const baseFatigue = Number.isFinite(config.workerFatiguePercentage) ? config.workerFatiguePercentage : 5;
   if (isShiftOpen) {
     if (isLunchBreak) {
       // Workers recuperate during lunch break
-      config.workerFatiguePercentage = Math.max(5, Math.round(config.workerFatiguePercentage - dt * 0.05));
+      config.workerFatiguePercentage = Math.max(5, Math.round(baseFatigue - dt * 0.05));
     } else if (config.unloadingMode === 'MANUAL_HUMAN') {
       const shiftElapsedHours = Math.max(0, currentHourOfDay - shiftStartHour);
       config.workerFatiguePercentage = Math.min(95, Math.round(5 + shiftElapsedHours * 7.5));
@@ -2453,28 +2479,14 @@ export function generateRandomTruckArrival8to10(): { hour: number; timeStr: stri
 export function advanceToNextDay(state: PlantSimulationState): PlantSimulationState {
   const config = { ...state.config };
 
-  // Check if truck inflow is active
-  const totalTruckInflow = (config.trucks.rm1.enabled === false ? 0 : config.trucks.rm1.unitsDelivered) +
-                           (config.trucks.rm2.enabled === false ? 0 : config.trucks.rm2.unitsDelivered) +
-                           (config.trucks.rm3.enabled === false ? 0 : config.trucks.rm3.unitsDelivered);
-  const isTruckInflowTurnedOff = totalTruckInflow === 0;
-
-  // When truck inflow is turned off, daily target for NEW production is 0; goal is purely clearing arrears!
-  const todayTarget = isTruckInflowTurnedOff ? 0 : config.dailyTargetUnits;
-  const unfinishedToday = Math.max(0, todayTarget - state.completedCount);
-  const surplusFinished = Math.max(0, state.completedCount - todayTarget);
-
-  // Arrears rollover:
-  // If unfinished, add deficit; if surplus (or trucks turned off and items were completed), subtract to clear arrears!
-  const alreadyRolledOverAtShiftClose = config.shiftClosedForDayCount === config.simulatedDayCount;
-  const currentArrears = config.arrearsUnits || 0;
-  let newArrears = alreadyRolledOverAtShiftClose
-    ? currentArrears
-    : currentArrears + unfinishedToday;
-  if (isTruckInflowTurnedOff || surplusFinished > 0) {
-    const clearingUnits = isTruckInflowTurnedOff ? state.completedCount : surplusFinished;
-    newArrears = Math.max(0, newArrears - clearingUnits);
-  }
+  const { newArrears } = computeAdvanceDayArrears({
+    dailyTargetUnits: config.dailyTargetUnits,
+    completedCount: state.completedCount,
+    arrearsUnits: config.arrearsUnits,
+    simulatedDayCount: config.simulatedDayCount,
+    shiftClosedForDayCount: config.shiftClosedForDayCount,
+    trucks: config.trucks,
+  });
   config.arrearsUnits = newArrears;
   config.shiftClosedForDayCount = undefined; // Reset for the new day
   config.energyConsumedTodayKwh = 0; // Reset daily energy for new day
@@ -2973,18 +2985,30 @@ export function updatePlantOperationalConfig(
           ? inputTruck.arrivalHour
           : parseTimeStringToHour(updatedTimeStr);
 
-        const hasArrived = currentHour >= updatedHour;
-        const unitsLeft = inputTruck.unitsLeftToUnload !== undefined
-          ? inputTruck.unitsLeftToUnload
-          : trucks[key].unitsLeftToUnload;
+        const prevTruck = trucks[key];
+        const hasArrived = prevTruck.enabled !== false && inputTruck.enabled !== false && currentHour >= updatedHour;
+        let unitsLeft =
+          inputTruck.unitsLeftToUnload !== undefined
+            ? inputTruck.unitsLeftToUnload
+            : prevTruck.unitsLeftToUnload;
+
+        // If truck has not started unloading yet and delivered quota changed, sync remaining load
+        if (
+          inputTruck.unitsDelivered !== undefined &&
+          !prevTruck.hasArrived &&
+          (inputTruck.unitsLeftToUnload === undefined || inputTruck.unitsLeftToUnload === prevTruck.unitsDelivered)
+        ) {
+          unitsLeft = inputTruck.unitsDelivered;
+        }
 
         trucks[key] = {
-          ...trucks[key],
+          ...prevTruck,
           ...inputTruck,
           arrivalTimeStr: updatedTimeStr,
           arrivalHour: updatedHour,
+          unitsLeftToUnload: unitsLeft,
           hasArrived,
-          isUnloading: hasArrived && unitsLeft > 0,
+          isUnloading: inputTruck.enabled !== false && hasArrived && unitsLeft > 0,
         };
       }
     }
@@ -3047,10 +3071,23 @@ export function updatePlantOperationalConfig(
     stations[id] = st;
   }
 
+  let performanceHistory = state.performanceHistory;
+  if (performanceHistory && performanceHistory.length > 0 && partial.dailyTargetUnits !== undefined) {
+    performanceHistory = [...performanceHistory];
+    const lastIdx = performanceHistory.length - 1;
+    if (performanceHistory[lastIdx]?.isCurrentDay) {
+      performanceHistory[lastIdx] = {
+        ...performanceHistory[lastIdx],
+        targetUnits: newConfig.dailyTargetUnits,
+      };
+    }
+  }
+
   return {
     ...state,
     config: newConfig,
     stations,
+    performanceHistory,
   };
 }
 

@@ -154,5 +154,70 @@
     "efficiencyRating": 1,
     "status": "ACTIVE",
     "hireDate": "2026-11-10"
+  },
+  {
+    "id": "emp-usr-mwb16w8b",
+    "employeeId": "ME-CSE-0064",
+    "name": "Pousali Saha",
+    "role": "LINE_SUPERVISOR",
+    "assignedStationId": "ALL",
+    "shift": "SHIFT_1_DAY",
+    "skillCertification": "Production Cell Supervisor (ERP/MRP Lead)",
+    "hourlyWage": 520,
+    "efficiencyRating": 1,
+    "status": "ACTIVE",
+    "hireDate": "2026-11-10"
+  },
+  {
+    "id": "emp-usr-mwb1encj",
+    "employeeId": "ME-OPR-4458",
+    "name": "Bipasha Paul",
+    "role": "QC_INSPECTOR",
+    "assignedStationId": "qc_rm1",
+    "shift": "SHIFT_1_DAY",
+    "skillCertification": "Quality Assurance Inspector",
+    "hourlyWage": 410,
+    "efficiencyRating": 1,
+    "status": "ACTIVE",
+    "hireDate": "2026-11-10"
+  },
+  {
+    "id": "emp-usr-mwbyfbaj",
+    "employeeId": "SUP-4214",
+    "name": "Debashis Roy",
+    "role": "LINE_SUPERVISOR",
+    "assignedStationId": "ALL",
+    "shift": "SHIFT_1_DAY",
+    "skillCertification": "Production Cell Supervisor (ERP/MRP Lead)",
+    "hourlyWage": 520,
+    "efficiencyRating": 1,
+    "status": "ACTIVE",
+    "hireDate": "2026-11-11"
+  },
+  {
+    "id": "emp-usr-mwce5ksa",
+    "employeeId": "ME-OPR-4477",
+    "name": "Arindam Biswas",
+    "role": "QC_INSPECTOR",
+    "assignedStationId": "qc_rm1",
+    "shift": "SHIFT_1_DAY",
+    "skillCertification": "Quality Assurance Inspector",
+    "hourlyWage": 410,
+    "efficiencyRating": 1,
+    "status": "ACTIVE",
+    "hireDate": "2026-11-11"
+  },
+  {
+    "id": "emp-usr-mwbyfb55",
+    "employeeId": "TEST-OPR-4011",
+    "name": "Suresh Kumar",
+    "role": "CNC_MACHINIST",
+    "assignedStationId": "cnc_lathe",
+    "shift": "SHIFT_1_DAY",
+    "skillCertification": "Certified Plant Operator",
+    "hourlyWage": 360,
+    "efficiencyRating": 1,
+    "status": "ACTIVE",
+    "hireDate": "2026-11-11"
   }
 ]

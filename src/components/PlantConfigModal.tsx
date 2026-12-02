@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PlantOperationalConfig } from '../types/factory';
 import { parseTimeStringToHour } from '../simulation/plantEngine';
 import { formatHourOfDay } from '../utils/shiftTime';
@@ -32,6 +32,75 @@ interface PlantConfigModalProps {
   onRequestApproval?: (proposal: Partial<PlantOperationalConfig>, title: string, description: string) => void;
 }
 
+function normalizePlantConfig(cfg: Partial<PlantOperationalConfig>): PlantOperationalConfig {
+  return {
+    ...(cfg as PlantOperationalConfig),
+    shiftStartHour: cfg.shiftStartHour ?? 8,
+    shiftDurationHours: cfg.shiftDurationHours ?? 8,
+    lunchBreakEnabled: cfg.lunchBreakEnabled ?? true,
+    lunchBreakStartHour: cfg.lunchBreakStartHour ?? 13.0,
+    lunchBreakDurationMinutes: cfg.lunchBreakDurationMinutes ?? 60,
+    conveyorTransportTimeSeconds: cfg.conveyorTransportTimeSeconds ?? 45,
+    conveyorLatheTimeSeconds: cfg.conveyorLatheTimeSeconds ?? 360,
+    conveyorMillingTimeSeconds: cfg.conveyorMillingTimeSeconds ?? 240,
+    conveyorShapingTimeSeconds: cfg.conveyorShapingTimeSeconds ?? 210,
+    latheCycleTimeMinutes: cfg.latheCycleTimeMinutes ?? 6.0,
+    millingCycleTimeMinutes: cfg.millingCycleTimeMinutes ?? 4.0,
+    shapingCycleTimeMinutes: cfg.shapingCycleTimeMinutes ?? 3.5,
+    assemblyMode: cfg.assemblyMode ?? 'SEMI_AUTOMATED',
+    assemblyCycleTimeMinutes: cfg.assemblyCycleTimeMinutes ?? 4.0,
+    packagingCycleTimeMinutes: cfg.packagingCycleTimeMinutes ?? 4.0,
+    randomFailuresEnabled: cfg.randomFailuresEnabled ?? true,
+    failureFrequency: cfg.failureFrequency ?? 'MEDIUM',
+    mtbfHours: cfg.mtbfHours ?? 16.0,
+    toolWearRateMultiplier: cfg.toolWearRateMultiplier ?? 1.0,
+    trucks: {
+      rm1: {
+        arrivalTimeStr: '08:00 AM',
+        arrivalHour: 8.0,
+        unitsDelivered: 120,
+        unitsLeftToUnload: 120,
+        hasArrived: false,
+        isUnloading: false,
+        enabled: true,
+        unloadingMode: 'MANUAL_HUMAN',
+        ...(cfg.trucks?.rm1 || {}),
+      },
+      rm2: {
+        arrivalTimeStr: '08:15 AM',
+        arrivalHour: 8.25,
+        unitsDelivered: 120,
+        unitsLeftToUnload: 120,
+        hasArrived: false,
+        isUnloading: false,
+        enabled: true,
+        unloadingMode: 'FORKLIFT',
+        ...(cfg.trucks?.rm2 || {}),
+      },
+      rm3: {
+        arrivalTimeStr: '08:30 AM',
+        arrivalHour: 8.5,
+        unitsDelivered: 120,
+        unitsLeftToUnload: 120,
+        hasArrived: false,
+        isUnloading: false,
+        enabled: true,
+        unloadingMode: 'OVERHEAD_CRANE',
+        ...(cfg.trucks?.rm3 || {}),
+      },
+    },
+    qualityParameters: {
+      inspectionDurationSeconds: 30,
+      reworkDurationSeconds: 180,
+      dimensionalToleranceMm: 0.02,
+      surfaceRoughnessRa: 0.8,
+      hardnessHrcMin: 45,
+      hardnessHrcMax: 50,
+      ...(cfg.qualityParameters || {}),
+    },
+  };
+}
+
 export function PlantConfigModal({
   isOpen,
   onClose,
@@ -42,9 +111,19 @@ export function PlantConfigModal({
   isAdmin = true,
   onRequestApproval,
 }: PlantConfigModalProps) {
-  if (!isOpen) return null;
+  const [formData, setFormData] = useState<PlantOperationalConfig>(() => normalizePlantConfig(config));
+  const prevIsOpenRef = useRef<boolean>(false);
 
-  const [formData, setFormData] = useState<PlantOperationalConfig>({ ...config });
+  useEffect(() => {
+    // Only hydrate form state when the modal transitions from closed -> open
+    // so 100ms live simulation ticks never overwrite admin edits in progress
+    if (isOpen && !prevIsOpenRef.current) {
+      setFormData(normalizePlantConfig(config));
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, config]);
+
+  if (!isOpen) return null;
 
   const handleApply = () => {
     // Explicitly synchronize arrivalHour for all trucks with their arrivalTimeStr
@@ -271,7 +350,7 @@ export function PlantConfigModal({
                     min="4"
                     max="24"
                     step="1"
-                    value={formData.shiftDurationHours}
+                    value={formData.shiftDurationHours ?? 8}
                     onChange={e =>
                       setFormData(prev => ({ ...prev, shiftDurationHours: Number(e.target.value) }))
                     }
@@ -317,7 +396,7 @@ export function PlantConfigModal({
                 <span>Enable Lunch Break</span>
                 <input
                   type="checkbox"
-                  checked={formData.lunchBreakEnabled}
+                  checked={Boolean(formData.lunchBreakEnabled ?? true)}
                   onChange={e =>
                     setFormData(prev => ({ ...prev, lunchBreakEnabled: e.target.checked }))
                   }
@@ -333,7 +412,7 @@ export function PlantConfigModal({
                     Lunch Start Time:
                   </label>
                   <select
-                    value={formData.lunchBreakStartHour}
+                    value={formData.lunchBreakStartHour ?? 13.0}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -357,7 +436,7 @@ export function PlantConfigModal({
                     Lunch Duration:
                   </label>
                   <select
-                    value={formData.lunchBreakDurationMinutes}
+                    value={formData.lunchBreakDurationMinutes ?? 60}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -378,7 +457,7 @@ export function PlantConfigModal({
                   <div className="text-slate-300 font-semibold flex items-center justify-between">
                     <span>Active Lunch Window:</span>
                     <span className="font-mono text-amber-300 font-bold">
-                      {Math.floor(formData.lunchBreakStartHour)}:{Math.round((formData.lunchBreakStartHour % 1) * 60).toString().padStart(2, '0')} – {Math.floor(formData.lunchBreakStartHour + formData.lunchBreakDurationMinutes / 60)}:{Math.round(((formData.lunchBreakStartHour + formData.lunchBreakDurationMinutes / 60) % 1) * 60).toString().padStart(2, '0')} PM
+                      {formatHourOfDay(formData.lunchBreakStartHour ?? 13)} – {formatHourOfDay((formData.lunchBreakStartHour ?? 13) + (formData.lunchBreakDurationMinutes ?? 60) / 60)}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400">
@@ -447,7 +526,7 @@ export function PlantConfigModal({
                   <label className="text-[11px] text-slate-400 block mb-0.5">Arrival Time (8-10 AM):</label>
                   <input
                     type="text"
-                    value={formData.trucks.rm1.arrivalTimeStr}
+                    value={formData.trucks.rm1.arrivalTimeStr ?? '08:00 AM'}
                     onChange={e => {
                       const val = e.target.value;
                       setFormData(prev => ({
@@ -471,16 +550,21 @@ export function PlantConfigModal({
                     type="number"
                     min="0"
                     max="500"
-                    value={formData.trucks.rm1.unitsDelivered}
-                    onChange={e =>
+                    value={formData.trucks.rm1.unitsDelivered ?? 120}
+                    onChange={e => {
+                      const val = Math.max(0, Number(e.target.value));
                       setFormData(prev => ({
                         ...prev,
                         trucks: {
                           ...prev.trucks,
-                          rm1: { ...prev.trucks.rm1, unitsDelivered: Math.max(0, Number(e.target.value)) },
+                          rm1: {
+                            ...prev.trucks.rm1,
+                            unitsDelivered: val,
+                            ...(prev.trucks.rm1.hasArrived ? {} : { unitsLeftToUnload: val }),
+                          },
                         },
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-cyan-300"
                   />
                   <span className="text-[10px] text-slate-500">Default: 120 units (0 to pause line intake)</span>
@@ -523,7 +607,7 @@ export function PlantConfigModal({
                   <label className="text-[11px] text-slate-400 block mb-0.5">Arrival Time (8-10 AM):</label>
                   <input
                     type="text"
-                    value={formData.trucks.rm2.arrivalTimeStr}
+                    value={formData.trucks.rm2.arrivalTimeStr ?? '08:15 AM'}
                     onChange={e => {
                       const val = e.target.value;
                       setFormData(prev => ({
@@ -547,16 +631,21 @@ export function PlantConfigModal({
                     type="number"
                     min="0"
                     max="500"
-                    value={formData.trucks.rm2.unitsDelivered}
-                    onChange={e =>
+                    value={formData.trucks.rm2.unitsDelivered ?? 120}
+                    onChange={e => {
+                      const val = Math.max(0, Number(e.target.value));
                       setFormData(prev => ({
                         ...prev,
                         trucks: {
                           ...prev.trucks,
-                          rm2: { ...prev.trucks.rm2, unitsDelivered: Math.max(0, Number(e.target.value)) },
+                          rm2: {
+                            ...prev.trucks.rm2,
+                            unitsDelivered: val,
+                            ...(prev.trucks.rm2.hasArrived ? {} : { unitsLeftToUnload: val }),
+                          },
                         },
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-cyan-300"
                   />
                   <span className="text-[10px] text-slate-500">Default: 120 units (0 to pause line intake)</span>
@@ -599,7 +688,7 @@ export function PlantConfigModal({
                   <label className="text-[11px] text-slate-400 block mb-0.5">Arrival Time (8-10 AM):</label>
                   <input
                     type="text"
-                    value={formData.trucks.rm3.arrivalTimeStr}
+                    value={formData.trucks.rm3.arrivalTimeStr ?? '08:30 AM'}
                     onChange={e => {
                       const val = e.target.value;
                       setFormData(prev => ({
@@ -623,16 +712,21 @@ export function PlantConfigModal({
                     type="number"
                     min="0"
                     max="500"
-                    value={formData.trucks.rm3.unitsDelivered}
-                    onChange={e =>
+                    value={formData.trucks.rm3.unitsDelivered ?? 120}
+                    onChange={e => {
+                      const val = Math.max(0, Number(e.target.value));
                       setFormData(prev => ({
                         ...prev,
                         trucks: {
                           ...prev.trucks,
-                          rm3: { ...prev.trucks.rm3, unitsDelivered: Math.max(0, Number(e.target.value)) },
+                          rm3: {
+                            ...prev.trucks.rm3,
+                            unitsDelivered: val,
+                            ...(prev.trucks.rm3.hasArrived ? {} : { unitsLeftToUnload: val }),
+                          },
                         },
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-cyan-300"
                   />
                   <span className="text-[10px] text-slate-500">Default: 120 units (0 to pause line intake)</span>
@@ -1011,7 +1105,7 @@ export function PlantConfigModal({
                       type="number"
                       min="10"
                       max="600"
-                      value={formData.conveyorTransportTimeSeconds}
+                      value={formData.conveyorTransportTimeSeconds ?? 45}
                       onChange={e =>
                         setFormData(prev => ({
                           ...prev,
@@ -1086,7 +1180,7 @@ export function PlantConfigModal({
                       min="1.0"
                       max="30.0"
                       step="0.5"
-                      value={formData.latheCycleTimeMinutes}
+                      value={formData.latheCycleTimeMinutes ?? 6}
                       onChange={e =>
                         setFormData(prev => ({
                           ...prev,
@@ -1111,7 +1205,7 @@ export function PlantConfigModal({
                       min="1.0"
                       max="30.0"
                       step="0.5"
-                      value={formData.millingCycleTimeMinutes}
+                      value={formData.millingCycleTimeMinutes ?? 4}
                       onChange={e =>
                         setFormData(prev => ({
                           ...prev,
@@ -1136,7 +1230,7 @@ export function PlantConfigModal({
                       min="1.0"
                       max="30.0"
                       step="0.5"
-                      value={formData.shapingCycleTimeMinutes}
+                      value={formData.shapingCycleTimeMinutes ?? 3.5}
                       onChange={e =>
                         setFormData(prev => ({
                           ...prev,
@@ -1175,7 +1269,7 @@ export function PlantConfigModal({
                     type="number"
                     min="5"
                     max="180"
-                    value={formData.qualityParameters.inspectionDurationSeconds}
+                    value={formData.qualityParameters.inspectionDurationSeconds ?? 30}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1278,7 +1372,7 @@ export function PlantConfigModal({
                     step="0.005"
                     min="0.005"
                     max="0.1"
-                    value={formData.qualityParameters.dimensionalToleranceMm}
+                    value={formData.qualityParameters.dimensionalToleranceMm ?? 0.02}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1302,7 +1396,7 @@ export function PlantConfigModal({
                     step="0.1"
                     min="0.2"
                     max="3.2"
-                    value={formData.qualityParameters.surfaceRoughnessRa}
+                    value={formData.qualityParameters.surfaceRoughnessRa ?? 0.8}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1325,7 +1419,7 @@ export function PlantConfigModal({
                     type="number"
                     min="20"
                     max="65"
-                    value={formData.qualityParameters.hardnessHrcMin}
+                    value={formData.qualityParameters.hardnessHrcMin ?? 45}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1342,7 +1436,7 @@ export function PlantConfigModal({
                     type="number"
                     min="20"
                     max="65"
-                    value={formData.qualityParameters.hardnessHrcMax}
+                    value={formData.qualityParameters.hardnessHrcMax ?? 50}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1450,7 +1544,7 @@ export function PlantConfigModal({
                     min="1.0"
                     max="10.0"
                     step="0.5"
-                    value={formData.assemblyCycleTimeMinutes}
+                    value={formData.assemblyCycleTimeMinutes ?? 4.0}
                     onChange={e => setFormData(prev => ({ ...prev, assemblyCycleTimeMinutes: Number(e.target.value) }))}
                     className="w-full accent-cyan-500 cursor-pointer"
                   />
@@ -1473,7 +1567,7 @@ export function PlantConfigModal({
                     min="1.0"
                     max="10.0"
                     step="0.5"
-                    value={formData.packagingCycleTimeMinutes}
+                    value={formData.packagingCycleTimeMinutes ?? 4.0}
                     onChange={e =>
                       setFormData(prev => ({
                         ...prev,
@@ -1516,7 +1610,7 @@ export function PlantConfigModal({
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={formData.randomFailuresEnabled}
+                      checked={Boolean(formData.randomFailuresEnabled ?? true)}
                       onChange={e => setFormData(prev => ({ ...prev, randomFailuresEnabled: e.target.checked }))}
                       className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-cyan-500 focus:ring-0 accent-cyan-500 cursor-pointer"
                     />
@@ -1573,7 +1667,7 @@ export function PlantConfigModal({
                       type="number"
                       min="1"
                       max="200"
-                      value={formData.mtbfHours}
+                      value={formData.mtbfHours ?? 16}
                       onChange={e => setFormData(prev => ({ ...prev, mtbfHours: Math.max(1, Number(e.target.value)) }))}
                       className="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-cyan-300 text-right"
                     />
@@ -1594,7 +1688,7 @@ export function PlantConfigModal({
                     min="0.5"
                     max="10.0"
                     step="0.5"
-                    value={formData.toolWearRateMultiplier}
+                    value={formData.toolWearRateMultiplier ?? 1.0}
                     onChange={e => setFormData(prev => ({ ...prev, toolWearRateMultiplier: Number(e.target.value) }))}
                     className="w-full accent-cyan-500 cursor-pointer"
                   />

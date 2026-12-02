@@ -6,13 +6,12 @@ import {
 } from '../types/auth';
 import { Employee, DEFAULT_EMPLOYEES } from '../types/employee';
 import {
-  syncTenantStateToFirestore,
   testFirestoreConnection,
   subscribeTenantSimulationState,
   subscribeParameterChangeRequests,
   subscribeAdminAuditLogs,
   subscribeDailyShiftReport,
-  syncDailyShiftReportToFirestore,
+  getClientFirestoreStatus,
 } from './firebaseClient';
 
 export interface LoginResponse {
@@ -293,6 +292,34 @@ export const apiClient = {
   },
 
   /**
+   * Admin: Deletes an employee from the active workforce roster
+   */
+  async deleteEmployee(
+    empId: string,
+    adminEmail?: string,
+    adminBadge?: string,
+    adminPasscode?: string
+  ): Promise<{ success: boolean; message: string; error?: string }> {
+    try {
+      const res = await fetch(`/api/admin/employees/${encodeURIComponent(empId)}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-auth': adminBadge || adminEmail || ADMIN_EMAIL,
+        },
+        body: JSON.stringify({
+          adminEmail: adminEmail || ADMIN_EMAIL,
+          adminBadge,
+          adminPasscode,
+        }),
+      });
+      return await res.json();
+    } catch (e: any) {
+      return { success: false, message: e.message || 'Failed to delete employee' };
+    }
+  },
+
+  /**
    * Retrieves all parameter change proposals
    */
   async getChangeRequests(): Promise<any[]> {
@@ -382,7 +409,7 @@ export const apiClient = {
     adminEmail?: string,
     adminBadge?: string,
     options?: any
-  ): Promise<{ success: boolean; state?: any; message?: string }> {
+  ): Promise<{ success: boolean; state?: any; message?: string; error?: string; statusCode?: number }> {
     try {
       const res = await fetch('/api/twin/control', {
         method: 'POST',
@@ -398,7 +425,8 @@ export const apiClient = {
           options,
         }),
       });
-      return await res.json();
+      const data = await res.json();
+      return { ...data, statusCode: res.status };
     } catch (e: any) {
       return { success: false, message: e.message || 'Failed to control digital twin' };
     }
@@ -419,7 +447,7 @@ export const apiClient = {
   },
 
   /**
-   * Saves / updates the Daily Shift Report for an organization (Express + Cloud Firestore)
+   * Saves / updates the Daily Shift Report for an organization (Express server handles throttled Cloud Firestore sync + SSE)
    */
   async saveDailyShiftReport(orgId: string = 'iiests-mech', report: any): Promise<boolean> {
     if (!report || (report.sourceEnvironment && report.sourceEnvironment !== 'PRODUCTION')) {
@@ -431,7 +459,6 @@ export const apiClient = {
       sourceEnvironment: 'PRODUCTION',
       lastUpdatedAt: new Date().toISOString(),
     };
-    syncDailyShiftReportToFirestore(orgId, payload).catch(() => {});
     try {
       const res = await fetch('/api/twin/daily-shift-report', {
         method: 'POST',
@@ -582,17 +609,13 @@ export const apiClient = {
   },
 
   /**
-   * Saves tenant digital twin progress to per-organization database and Cloud Firestore (PRODUCTION ONLY)
+   * Saves tenant digital twin progress to per-organization database (Express server handles throttled Cloud Firestore sync)
    */
   async saveTenantState(orgId: string, state: any): Promise<boolean> {
     if (!state || (state.targetEnvironment && state.targetEnvironment !== 'PRODUCTION')) {
       return false;
     }
 
-    // 1. Concurrently sync directly to Firestore from the client
-    syncTenantStateToFirestore(orgId, state).catch(() => {});
-
-    // 2. Persist to Express server backend
     try {
       const res = await fetch(`/api/twin/state/${encodeURIComponent(orgId)}`, {
         method: 'POST',
@@ -606,10 +629,51 @@ export const apiClient = {
   },
 
   /**
-   * Tests and validates connection to Cloud Firestore
+   * Tests and validates connection to Cloud Firestore and retrieves combined quota status
    */
-  async testFirebase(): Promise<{ connected: boolean; databaseId: string; projectId: string; error?: string }> {
+  async testFirebase(): Promise<{
+    connected: boolean;
+    quotaExceeded?: boolean;
+    databaseId: string;
+    projectId: string;
+    error?: string;
+  }> {
     return testFirestoreConnection();
+  },
+
+  async getFirebaseStatus(): Promise<{
+    quotaExceeded: boolean;
+    projectId: string;
+    databaseId: string;
+    pricingUrl: string;
+    consoleUrl: string;
+    lastReason?: string | null;
+  }> {
+    const clientStatus = getClientFirestoreStatus();
+    try {
+      const res = await fetch('/api/firebase/status');
+      if (res.ok) {
+        const serverStatus = await res.json();
+        return {
+          quotaExceeded: Boolean(clientStatus.quotaExceeded || serverStatus.quotaExceeded),
+          projectId: serverStatus.projectId || clientStatus.projectId,
+          databaseId: serverStatus.databaseId || clientStatus.databaseId,
+          pricingUrl: serverStatus.pricingUrl || clientStatus.pricingUrl,
+          consoleUrl: serverStatus.consoleUrl || clientStatus.consoleUrl,
+          lastReason: serverStatus.lastReason || clientStatus.lastReason,
+        };
+      }
+    } catch {
+      // ignore network error
+    }
+    return {
+      quotaExceeded: clientStatus.quotaExceeded,
+      projectId: clientStatus.projectId,
+      databaseId: clientStatus.databaseId,
+      pricingUrl: clientStatus.pricingUrl,
+      consoleUrl: clientStatus.consoleUrl,
+      lastReason: clientStatus.lastReason,
+    };
   },
 
   /**

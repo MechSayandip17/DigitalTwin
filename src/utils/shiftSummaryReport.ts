@@ -148,7 +148,7 @@ export function generateShiftSummaryReport(
     shiftStartHour: 8,
     shiftDurationHours: 8,
     isShiftOpen: true,
-    dailyTargetUnits: 360,
+    dailyTargetUnits: 120,
     arrearsUnits: 0,
   } as any;
   const timing = getShiftTimingDetails(config.shiftStartHour ?? 8, config.shiftDurationHours ?? 8);

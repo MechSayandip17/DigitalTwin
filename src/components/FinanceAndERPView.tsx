@@ -65,7 +65,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
   const [params, setParams] = useState<FinancialParameters>(() => {
     try {
       const saved = localStorage.getItem('digitwin_financial_params_inr');
-      if (saved) return JSON.parse(saved);
+      if (saved) return { ...DEFAULT_FINANCIAL_PARAMS, ...JSON.parse(saved) };
     } catch {
       // fallback
     }
@@ -717,7 +717,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-400">Target Work Order:</span>
                 <select
-                  value={selectedWorkOrderId}
+                  value={selectedWorkOrderId || ''}
                   onChange={(e) => setSelectedWorkOrderId(e.target.value)}
                   className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-3 py-1 font-mono font-bold"
                 >
@@ -981,7 +981,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 min="5000"
                 max="200000"
                 step="500"
-                value={params.targetWholesalePricePerUnit}
+                value={params.targetWholesalePricePerUnit ?? DEFAULT_FINANCIAL_PARAMS.targetWholesalePricePerUnit}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1001,7 +1001,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 min="500"
                 max="50000"
                 step="100"
-                value={params.rm1BarCost}
+                value={params.rm1BarCost ?? DEFAULT_FINANCIAL_PARAMS.rm1BarCost}
                 onChange={(e) => handleSaveParams({ ...params, rm1BarCost: Number(e.target.value) })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-cyan-300 font-mono"
               />
@@ -1016,7 +1016,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 min="500"
                 max="50000"
                 step="100"
-                value={params.rm2CastingCost}
+                value={params.rm2CastingCost ?? DEFAULT_FINANCIAL_PARAMS.rm2CastingCost}
                 onChange={(e) => handleSaveParams({ ...params, rm2CastingCost: Number(e.target.value) })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-cyan-300 font-mono"
               />
@@ -1031,7 +1031,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 min="200"
                 max="30000"
                 step="50"
-                value={params.rm3PlateCost}
+                value={params.rm3PlateCost ?? DEFAULT_FINANCIAL_PARAMS.rm3PlateCost}
                 onChange={(e) => handleSaveParams({ ...params, rm3PlateCost: Number(e.target.value) })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-cyan-300 font-mono"
               />
@@ -1046,7 +1046,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 step="0.10"
                 min="4.0"
                 max="25.0"
-                value={params.electricityTariffPerKwh}
+                value={params.electricityTariffPerKwh ?? DEFAULT_FINANCIAL_PARAMS.electricityTariffPerKwh}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1066,7 +1066,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 step="10"
                 min="50"
                 max="5000"
-                value={params.toolingReplacementCostPerUnit}
+                value={params.toolingReplacementCostPerUnit ?? DEFAULT_FINANCIAL_PARAMS.toolingReplacementCostPerUnit}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1086,7 +1086,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 step="100"
                 min="500"
                 max="20000"
-                value={params.machineDepreciationPerHour}
+                value={params.machineDepreciationPerHour ?? DEFAULT_FINANCIAL_PARAMS.machineDepreciationPerHour}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1106,7 +1106,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 step="100"
                 min="500"
                 max="30000"
-                value={params.facilityOverheadPerHour}
+                value={params.facilityOverheadPerHour ?? DEFAULT_FINANCIAL_PARAMS.facilityOverheadPerHour}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1126,7 +1126,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 step="0.05"
                 min="1.0"
                 max="2.5"
-                value={params.scrapWriteOffPenalty}
+                value={params.scrapWriteOffPenalty ?? DEFAULT_FINANCIAL_PARAMS.scrapWriteOffPenalty}
                 onChange={(e) =>
                   handleSaveParams({
                     ...params,
@@ -1177,7 +1177,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                     type="number"
                     min="10"
                     max="1000"
-                    value={newOrderForm.targetQuantity || 100}
+                    value={newOrderForm.targetQuantity ?? 100}
                     onChange={(e) => setNewOrderForm((prev) => ({ ...prev, targetQuantity: Number(e.target.value) }))}
                     className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-cyan-300 font-mono"
                   />
@@ -1186,7 +1186,7 @@ export const FinanceAndERPView: React.FC<FinanceAndERPViewProps> = ({
                 <div>
                   <label className="text-slate-400 block mb-1">Priority</label>
                   <select
-                    value={newOrderForm.priority}
+                    value={newOrderForm.priority || 'STANDARD'}
                     onChange={(e) => setNewOrderForm((prev) => ({ ...prev, priority: e.target.value as any }))}
                     className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-white"
                   >
