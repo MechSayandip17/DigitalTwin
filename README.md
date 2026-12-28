@@ -2,9 +2,9 @@ Digital Twin of a Manufacturing Cell
 
 # DigiTwin — Manufacturing Digital Twin & Production Planning Simulator
 
-An academic / personal web-based simulator built at the **Department of Mechanical Engineering, IIEST Shibpur** to model how shop-floor operations connect with production planning concepts from **SAP PP, PEO, and PLM**.
+An academic / personal web-based simulator built at the **Department of Mechanical Engineering, IIEST Shibpur** to model how shop-floor operations connect with production planning concepts.
 
-> **Note:** This is a learning and simulation project, not a live SAP S/4HANA implementation or certified production system. All customer names, order numbers, material standards, and unit costs are **mock/sample data** created to study realistic manufacturing workflows.
+> **Note:** This is a learning and simulation project as of now, not a live SAP S/4HANA implementation or certified production system. All customer names, order numbers, material standards, and unit costs are **mock/sample data** created to study realistic manufacturing workflows.
 
 ---
 
