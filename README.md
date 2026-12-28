@@ -61,7 +61,8 @@ npm run dev
 # Build for production
 npm run build
 Note: Configure .env from .env.example if enabling optional cloud sync or server-side features.
-Project Team
+
+# Project Team
 Department of Mechanical Engineering, IIEST Shibpur
 Sayandip Mallick (2023MEB017)
 Nilesh Banik (2023MEB003)
